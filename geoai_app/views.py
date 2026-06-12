@@ -361,6 +361,8 @@ def laporan_list(request):
         if status and status in StatusLaporan.values: qs = qs.filter(status=status)
         jenis = request.GET.get('jenis', '').upper()
         if jenis and jenis in JenisKerusakan.values: qs = qs.filter(jenis_kerusakan=jenis)
+        if request.GET.get('hanya_induk', '').lower() in ('true', '1'):
+            qs = qs.filter(parent__isnull=True)
 
         try:
             per_page = max(1, min(100, int(request.GET.get('per_page', 20))))
@@ -495,14 +497,47 @@ def laporan_buat(request):
         laporan.tingkat_keparahan = hasil_ai.get('tingkat_keparahan')
         laporan.save(update_fields=['jenis_kerusakan', 'tingkat_keparahan', 'foto_hasil_deteksi', 'updated_at'])
 
+        # Deteksi duplikat geospasial (hanya jika AI berhasil mendeteksi jenis)
+        is_duplikat = False
+        parent_laporan = None
+        if laporan.jenis_kerusakan:
+            parent_laporan = _cari_induk_duplikat(latitude, longitude, laporan.jenis_kerusakan)
+            if parent_laporan:
+                # Tandai laporan ini sebagai duplikat
+                laporan.parent = parent_laporan
+                laporan.save(update_fields=['parent', 'updated_at'])
+
+                # Naikkan report_count induk
+                LaporanJalan.objects.filter(pk=parent_laporan.pk).update(
+                    report_count=parent_laporan.report_count + 1
+                )
+
+                # Perbarui keparahan induk jika laporan baru lebih parah
+                if (laporan.tingkat_keparahan and parent_laporan.tingkat_keparahan and
+                        _URUTAN_KEPARAHAN.index(laporan.tingkat_keparahan) >
+                        _URUTAN_KEPARAHAN.index(parent_laporan.tingkat_keparahan)):
+                    LaporanJalan.objects.filter(pk=parent_laporan.pk).update(
+                        tingkat_keparahan=laporan.tingkat_keparahan
+                    )
+
+                parent_laporan.refresh_from_db()
+                is_duplikat = True
+
         laporan_dict = _laporan_to_dict(laporan, request)
+        pesan = (
+            f'Laporan berhasil dibuat. Titik ini sudah dilaporkan sebelumnya ({parent_laporan.report_count} pelapor).'
+            if is_duplikat else
+            'Laporan berhasil dibuat dan dianalisis.'
+        )
         return JsonResponse({
             'sukses': True,
-            'pesan': 'Laporan berhasil dibuat dan dianalisis.',
+            'pesan': pesan,
             'laporan': laporan_dict,
             'hasil_deteksi': hasil_ai,
             'kode_tracking': laporan_dict['kode_tracking'],
             'cek_status_url': f'/cek-status/?kode={laporan_dict["kode_tracking"]}',
+            'is_duplikat': is_duplikat,
+            'parent_id': parent_laporan.id if parent_laporan else None,
         }, status=201)
 
     except Exception as exc:
