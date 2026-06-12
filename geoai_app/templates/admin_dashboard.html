@@ -678,6 +678,45 @@
                 <p id="status-save-msg" class="hidden text-xs mt-2 font-medium" style="color:#16a34a;">✓ Status berhasil diperbarui.</p>
                 <p id="status-save-err" class="hidden text-xs mt-2" style="color:#dc2626;">Gagal memperbarui status.</p>
             </div>
+
+            <!-- Validasi AI -->
+            <div class="rounded-xl p-4" style="background:var(--modal-inner);border:1px solid var(--modal-inner-bdr);">
+                <div class="flex items-center justify-between mb-3">
+                    <p class="text-[10px] font-bold uppercase tracking-widest" style="color:var(--modal-label);">Validasi Hasil AI</p>
+                    <span id="modal-validasi-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full"></span>
+                </div>
+                <!-- Status validasi sebelumnya -->
+                <div id="modal-validasi-info" class="hidden mb-3 text-xs rounded-lg px-3 py-2" style="background:rgba(30,58,95,0.06);color:var(--text-m);">
+                    <span id="modal-validasi-oleh"></span>
+                </div>
+                <!-- Form validasi -->
+                <div class="flex flex-wrap gap-2 mb-3">
+                    <label class="flex items-center gap-1.5 cursor-pointer text-sm font-medium px-3 py-1.5 rounded-lg border transition-colors" style="border-color:var(--modal-inner-bdr);color:var(--modal-text);" id="lbl-validasi-BENAR">
+                        <input type="radio" name="validasi_ai" value="BENAR" class="radio-validasi accent-green-600"> Benar
+                    </label>
+                    <label class="flex items-center gap-1.5 cursor-pointer text-sm font-medium px-3 py-1.5 rounded-lg border transition-colors" style="border-color:var(--modal-inner-bdr);color:var(--modal-text);" id="lbl-validasi-SALAH">
+                        <input type="radio" name="validasi_ai" value="SALAH" class="radio-validasi accent-red-600"> Salah
+                    </label>
+                    <label class="flex items-center gap-1.5 cursor-pointer text-sm font-medium px-3 py-1.5 rounded-lg border transition-colors" style="border-color:var(--modal-inner-bdr);color:var(--modal-text);" id="lbl-validasi-KOREKSI">
+                        <input type="radio" name="validasi_ai" value="KOREKSI" class="radio-validasi accent-amber-500"> Koreksi
+                    </label>
+                </div>
+                <!-- Select jenis koreksi (tampil hanya jika KOREKSI) -->
+                <div id="koreksi-select-wrap" class="hidden mb-3">
+                    <label class="text-xs font-semibold block mb-1" style="color:var(--modal-label);">Jenis Kerusakan yang Benar</label>
+                    <select id="modal-jenis-koreksi" class="modal-select">
+                        <option value="LUBANG">Lubang</option>
+                        <option value="RETAK">Retak</option>
+                        <option value="DEGRADASI">Degradasi</option>
+                    </select>
+                </div>
+                <button id="btn-simpan-validasi" class="px-4 py-2 rounded-xl font-semibold text-sm flex items-center gap-2 transition-all hover:-translate-y-0.5" style="background:#1e3a5f;color:white;">
+                    <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Simpan Validasi
+                </button>
+                <p id="validasi-save-msg" class="hidden text-xs mt-2 font-medium" style="color:#16a34a;">✓ Validasi berhasil disimpan.</p>
+                <p id="validasi-save-err" class="hidden text-xs mt-2" style="color:#dc2626;">Gagal menyimpan validasi.</p>
+            </div>
         </div>
     </div>
 </div>
@@ -1120,6 +1159,7 @@ function bukaModal(id) {
     document.getElementById('modal-status-select').value   = lap.status;
     document.getElementById('status-save-msg').classList.add('hidden');
     document.getElementById('status-save-err').classList.add('hidden');
+    isiFormValidasi(lap);
 
     document.getElementById('modal-overlay').classList.add('open');
     document.body.style.overflow='hidden';
@@ -1206,6 +1246,87 @@ document.getElementById('btn-hapus-laporan').addEventListener('click', async () 
         else { alert(data.pesan||'Gagal menghapus laporan.'); }
     } catch(e) { alert('Terjadi kesalahan saat menghubungi server.'); }
     finally { btn.disabled=false; btn.innerHTML=orig; }
+});
+
+// ── Validasi AI ──
+const LABEL_VALIDASI = { BELUM:'Belum Divalidasi', BENAR:'Deteksi Benar', SALAH:'Deteksi Salah', KOREKSI:'Dikoreksi' };
+const WARNA_VALIDASI = { BENAR:'#16a34a', SALAH:'#dc2626', KOREKSI:'#d97706', BELUM:'#94a3b8' };
+const BG_VALIDASI    = { BENAR:'#dcfce7', SALAH:'#fee2e2', KOREKSI:'#fef3c7', BELUM:'#f1f5f9' };
+
+function isiFormValidasi(lap) {
+    // Reset radio buttons
+    document.querySelectorAll('.radio-validasi').forEach(r => { r.checked = r.value === lap.validasi_ai; });
+    // Show/hide koreksi select
+    const isKoreksi = lap.validasi_ai === 'KOREKSI';
+    document.getElementById('koreksi-select-wrap').classList.toggle('hidden', !isKoreksi);
+    if (isKoreksi && lap.jenis_koreksi) document.getElementById('modal-jenis-koreksi').value = lap.jenis_koreksi;
+    // Badge status validasi sebelumnya
+    const badge = document.getElementById('modal-validasi-badge');
+    const info  = document.getElementById('modal-validasi-info');
+    if (lap.validasi_ai && lap.validasi_ai !== 'BELUM') {
+        badge.textContent = LABEL_VALIDASI[lap.validasi_ai] || lap.validasi_ai;
+        badge.style.background = BG_VALIDASI[lap.validasi_ai];
+        badge.style.color       = WARNA_VALIDASI[lap.validasi_ai];
+        badge.classList.remove('hidden');
+        if (lap.divalidasi_oleh) {
+            info.textContent = `Divalidasi oleh ${lap.divalidasi_oleh}${lap.divalidasi_pada ? ' pada ' + new Date(lap.divalidasi_pada).toLocaleString('id-ID') : ''}`;
+            info.classList.remove('hidden');
+        }
+    } else {
+        badge.classList.add('hidden');
+        info.classList.add('hidden');
+    }
+    document.getElementById('validasi-save-msg').classList.add('hidden');
+    document.getElementById('validasi-save-err').classList.add('hidden');
+}
+
+// Show/hide jenis koreksi saat radio berubah
+document.querySelectorAll('.radio-validasi').forEach(r => {
+    r.addEventListener('change', () => {
+        document.getElementById('koreksi-select-wrap').classList.toggle('hidden', r.value !== 'KOREKSI');
+    });
+});
+
+document.getElementById('btn-simpan-validasi').addEventListener('click', async () => {
+    const selected = document.querySelector('.radio-validasi:checked');
+    if (!selected) { alert('Pilih hasil validasi terlebih dahulu.'); return; }
+    const validasi_ai = selected.value;
+    const body = { validasi_ai };
+    if (validasi_ai === 'KOREKSI') {
+        body.jenis_koreksi = document.getElementById('modal-jenis-koreksi').value;
+    }
+    const btn = document.getElementById('btn-simpan-validasi');
+    btn.disabled = true;
+    try {
+        const res = await fetch(`/api/admin/laporan/${modalLaporanId}/validasi/`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+            body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (res.ok && data.sukses) {
+            document.getElementById('validasi-save-msg').classList.remove('hidden');
+            document.getElementById('validasi-save-err').classList.add('hidden');
+            // Update lokal
+            const lap = semuaLaporan.find(l => l.id === modalLaporanId);
+            if (lap) {
+                lap.validasi_ai     = validasi_ai;
+                lap.jenis_koreksi   = body.jenis_koreksi || null;
+                lap.divalidasi_oleh = data.laporan?.divalidasi_oleh || '';
+                lap.divalidasi_pada = data.laporan?.divalidasi_pada || '';
+                if (validasi_ai === 'KOREKSI') lap.jenis_kerusakan = body.jenis_koreksi;
+                isiFormValidasi(lap);
+            }
+            setTimeout(() => document.getElementById('validasi-save-msg').classList.add('hidden'), 3000);
+        } else {
+            document.getElementById('validasi-save-err').textContent = data.pesan || 'Gagal menyimpan validasi.';
+            document.getElementById('validasi-save-err').classList.remove('hidden');
+            document.getElementById('validasi-save-msg').classList.add('hidden');
+        }
+    } catch(e) {
+        document.getElementById('validasi-save-err').classList.remove('hidden');
+    }
+    btn.disabled = false;
 });
 
 // ── Prioritas SAW ──

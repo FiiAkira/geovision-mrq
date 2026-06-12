@@ -878,6 +878,89 @@ def admin_prioritas(request):
 
 
 # =============================================================================
+# 14. POST /api/admin/laporan/<id>/validasi/ — Simpan validasi AI oleh admin
+# =============================================================================
+@csrf_exempt
+@require_http_methods(['POST'])
+@_require_admin
+def admin_validasi_laporan(request, laporan_id):
+    try:
+        laporan = LaporanJalan.objects.get(id=laporan_id)
+    except LaporanJalan.DoesNotExist:
+        return _json_error('Laporan tidak ditemukan.', status=404)
+
+    try:
+        body = json.loads(request.body)
+    except (json.JSONDecodeError, ValueError):
+        return _json_error('Format JSON tidak valid.', status=400)
+
+    validasi = body.get('validasi_ai', '').strip().upper()
+    valid_choices = [c[0] for c in ValidasiAI.choices]
+    if validasi not in valid_choices:
+        return _json_error(f'Nilai validasi_ai tidak valid. Pilihan: {valid_choices}', status=400)
+
+    laporan.validasi_ai = validasi
+    laporan.divalidasi_oleh = request.user.get_full_name() or request.user.username
+    laporan.divalidasi_pada = timezone.now()
+
+    if validasi == ValidasiAI.KOREKSI:
+        jenis_koreksi = body.get('jenis_koreksi', '').strip().upper()
+        jenis_choices = [c[0] for c in JenisKerusakan.choices]
+        if jenis_koreksi not in jenis_choices:
+            return _json_error(f'Nilai jenis_koreksi tidak valid saat KOREKSI. Pilihan: {jenis_choices}', status=400)
+        laporan.jenis_koreksi = jenis_koreksi
+        laporan.jenis_kerusakan = jenis_koreksi
+    else:
+        laporan.jenis_koreksi = None
+
+    laporan.save(update_fields=[
+        'validasi_ai', 'jenis_koreksi', 'jenis_kerusakan',
+        'divalidasi_oleh', 'divalidasi_pada',
+    ])
+
+    return JsonResponse({
+        'sukses': True,
+        'pesan': 'Validasi berhasil disimpan.',
+        'laporan': _laporan_to_dict(laporan, request),
+    })
+
+
+# =============================================================================
+# 15. GET /api/admin/validasi/statistik/ — Statistik akurasi validasi AI
+# =============================================================================
+@csrf_exempt
+@require_http_methods(['GET'])
+@_require_admin
+def admin_validasi_statistik(request):
+    try:
+        counts = (
+            LaporanJalan.objects
+            .exclude(validasi_ai=ValidasiAI.BELUM)
+            .values('validasi_ai')
+            .annotate(jumlah=Count('id'))
+        )
+        hasil = {row['validasi_ai']: row['jumlah'] for row in counts}
+
+        benar   = hasil.get(ValidasiAI.BENAR,   0)
+        salah   = hasil.get(ValidasiAI.SALAH,   0)
+        koreksi = hasil.get(ValidasiAI.KOREKSI, 0)
+        total   = benar + salah + koreksi
+        akurasi = round((benar / total) * 100, 1) if total > 0 else 0.0
+
+        return JsonResponse({
+            'sukses': True,
+            'total_divalidasi': total,
+            'benar': benar,
+            'salah': salah,
+            'koreksi': koreksi,
+            'akurasi_persen': akurasi,
+        })
+    except Exception as exc:
+        logger.error(f'[admin_validasi_statistik] Error: {exc}', exc_info=True)
+        return _json_error('Terjadi kesalahan saat mengambil statistik validasi.', status=500)
+
+
+# =============================================================================
 # 11. GET /api/laporan/cek-status/ — Cek status publik via kode tracking
 # =============================================================================
 @csrf_exempt

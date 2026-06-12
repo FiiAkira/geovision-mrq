@@ -73,4 +73,13 @@ urlpatterns = [
 
     # GET /api/admin/tren/ → laporan per bulan 12 bulan terakhir (admin)
     path('admin/tren/', views.admin_tren, name='admin-tren'),
+
+    # POST /api/admin/laporan/<id>/validasi/ → simpan validasi AI (admin)
+    path('admin/laporan/<int:laporan_id>/validasi/', views.admin_validasi_laporan, name='admin-validasi-laporan'),
+
+    # GET /api/admin/validasi/statistik/ → statistik akurasi validasi AI (admin)
+    path('admin/validasi/statistik/', views.admin_validasi_statistik, name='admin-validasi-statistik'),
+
+    # DELETE /api/laporan/<id>/hapus/ → hapus laporan (admin)
+    path('laporan/<int:laporan_id>/hapus/', views.laporan_hapus, name='laporan-hapus'),
 ]
