@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Cek Status Laporan — GeoVision Merauke{% endblock %}
+
+{% block extra_css %}
+<style>
+.status-badge {
+    display:inline-flex; align-items:center; gap:6px;
+    padding:4px 12px; border-radius:9999px; font-size:12px; font-weight:600;
+}
+.status-MENUNGGU        { background:#fef3c7; color:#92400e; }
+.status-DIVERIFIKASI    { background:#dbeafe; color:#1e40af; }
+.status-DALAM_PERBAIKAN { background:#fff7ed; color:#c2410c; }
+.status-SELESAI         { background:#dcfce7; color:#166534; }
+
+.timeline-item::before {
+    content:'';
+    position:absolute; left:-1px; top:20px; bottom:-20px;
+    width:2px; background:#e2e8f0;
+}
+.timeline-item:last-child::before { display:none; }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="min-h-screen py-16 px-4" style="background:linear-gradient(135deg,#f8faff 0%,#f0f4ff 100%);">
+<div class="max-w-2xl mx-auto">
+
+    <!-- Header -->
+    <div class="text-center mb-10 animate-fade-up">
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold mb-4"
+             style="background:rgba(30,58,95,0.08);color:#1e3a5f;">
+            <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+            </svg>
+            Pelacakan Laporan Publik
+        </div>
+        <h1 class="font-display text-3xl font-bold mb-2" style="color:#1e3a5f;">Cek Status Laporan</h1>
+        <p class="text-slate-500 text-sm">Masukkan kode tracking yang Anda terima setelah mengirim laporan</p>
+    </div>
+
+    <!-- Form Pencarian -->
+    <div class="bg-white rounded-2xl shadow-card p-6 mb-6 animate-fade-up delay-100">
+        <label class="block text-xs font-semibold tracking-widest uppercase mb-2" style="color:#1e3a5f;">Kode Tracking</label>
+        <div class="flex gap-3">
+            <input id="input-kode" type="text" placeholder="Contoh: GVM-2026-A1B2C3"
+                   class="flex-1 px-4 py-3 rounded-xl border border-slate-200 text-sm font-mono focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 uppercase"
+                   style="letter-spacing:0.05em;">
+            <button id="btn-cek" onclick="cekStatus()"
+                    class="px-6 py-3 rounded-xl text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5"
+                    style="background:linear-gradient(135deg,#1e3a5f,#2d5a8e);box-shadow:0 4px 14px rgba(30,58,95,0.3);">
+                Cek
+            </button>
+        </div>
+        <p id="error-msg" class="hidden mt-2 text-xs text-red-500 font-medium"></p>
+    </div>
+
+    <!-- Hasil -->
+    <div id="hasil-section" class="hidden animate-fade-up">
+
+        <!-- Info Laporan -->
+        <div class="bg-white rounded-2xl shadow-card p-6 mb-4">
+            <div class="flex items-start justify-between mb-4">
+                <div>
+                    <p class="text-xs text-slate-400 font-semibold tracking-widest uppercase mb-1">Kode Tracking</p>
+                    <p id="res-kode" class="font-mono font-bold text-lg" style="color:#1e3a5f;"></p>
+                </div>
+                <span id="res-status-badge" class="status-badge"></span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                    <p class="text-xs text-slate-400 uppercase tracking-wide mb-1">Jenis Kerusakan</p>
+                    <p id="res-jenis" class="font-semibold text-slate-700">—</p>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-400 uppercase tracking-wide mb-1">Tingkat Keparahan</p>
+                    <p id="res-keparahan" class="font-semibold text-slate-700">—</p>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-400 uppercase tracking-wide mb-1">Tanggal Lapor</p>
+                    <p id="res-tanggal" class="font-semibold text-slate-700">—</p>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-400 uppercase tracking-wide mb-1">Pelapor</p>
+                    <p id="res-pelapor" class="font-semibold text-slate-700">—</p>
+                </div>
+                <div class="col-span-2">
+                    <p class="text-xs text-slate-400 uppercase tracking-wide mb-1">Lokasi</p>
+                    <p id="res-alamat" class="font-semibold text-slate-700">—</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Timeline Riwayat Status -->
+        <div class="bg-white rounded-2xl shadow-card p-6">
+            <h2 class="font-semibold text-sm mb-5" style="color:#1e3a5f;">
+                <svg class="inline w-4 h-4 mr-1.5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                Riwayat Status
+            </h2>
+            <div id="timeline-container" class="space-y-0">
+                <!-- diisi oleh JS -->
+            </div>
+            <p id="no-riwayat" class="hidden text-sm text-slate-400 italic text-center py-4">Belum ada perubahan status.</p>
+        </div>
+
+    </div>
+
+    <!-- Loading -->
+    <div id="loading-section" class="hidden text-center py-8">
+        <div class="inline-block w-8 h-8 border-3 border-t-transparent rounded-full animate-spin" style="border:3px solid #1e3a5f;border-top-color:transparent;"></div>
+        <p class="text-slate-400 text-sm mt-3">Mencari laporan…</p>
+    </div>
+
+</div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const STATUS_LABEL = {
+    'MENUNGGU':        'Menunggu Verifikasi',
+    'DIVERIFIKASI':    'Sudah Diverifikasi',
+    'DALAM_PERBAIKAN': 'Dalam Perbaikan',
+    'SELESAI':         'Selesai Diperbaiki',
+};
+
+const STATUS_ICON = {
+    'MENUNGGU':        `<svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path stroke-linecap="round" d="M12 6v6l4 2"/></svg>`,
+    'DIVERIFIKASI':    `<svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`,
+    'DALAM_PERBAIKAN': `<svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z"/></svg>`,
+    'SELESAI':         `<svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`,
+};
+
+// Baca kode dari URL ?kode=
+window.addEventListener('DOMContentLoaded', () => {
+    const params = new URLSearchParams(window.location.search);
+    const kode = params.get('kode');
+    if (kode) {
+        document.getElementById('input-kode').value = kode.toUpperCase();
+        cekStatus();
+    }
+});
+
+document.getElementById('input-kode').addEventListener('keydown', e => {
+    if (e.key === 'Enter') cekStatus();
+});
+
+async function cekStatus() {
+    const kode = document.getElementById('input-kode').value.trim().toUpperCase();
+    const errEl = document.getElementById('error-msg');
+    errEl.classList.add('hidden');
+
+    if (!kode) {
+        errEl.textContent = 'Kode tracking wajib diisi.';
+        errEl.classList.remove('hidden');
+        return;
+    }
+
+    document.getElementById('hasil-section').classList.add('hidden');
+    document.getElementById('loading-section').classList.remove('hidden');
+
+    try {
+        const res = await fetch(`/api/laporan/cek-status/?kode=${encodeURIComponent(kode)}`);
+        const data = await res.json();
+
+        document.getElementById('loading-section').classList.add('hidden');
+
+        if (!data.sukses) {
+            errEl.textContent = 'Kode tracking tidak ditemukan. Pastikan kode benar dan coba lagi.';
+            errEl.classList.remove('hidden');
+            return;
+        }
+
+        tampilkanHasil(data.laporan, data.riwayat_status);
+    } catch (err) {
+        document.getElementById('loading-section').classList.add('hidden');
+        errEl.textContent = 'Gagal menghubungi server. Coba lagi.';
+        errEl.classList.remove('hidden');
+    }
+}
+
+function tampilkanHasil(laporan, riwayat) {
+    document.getElementById('res-kode').textContent = laporan.kode_tracking || '—';
+
+    const badge = document.getElementById('res-status-badge');
+    badge.textContent = STATUS_LABEL[laporan.status] || laporan.status_label || laporan.status;
+    badge.className = `status-badge status-${laporan.status}`;
+
+    document.getElementById('res-jenis').textContent = laporan.jenis_kerusakan_label || laporan.jenis_kerusakan || 'Belum terdeteksi';
+    document.getElementById('res-keparahan').textContent = laporan.tingkat_keparahan_label || laporan.tingkat_keparahan || 'Belum terdeteksi';
+    document.getElementById('res-pelapor').textContent = laporan.nama_pelapor || 'Anonim';
+    document.getElementById('res-alamat').textContent = laporan.alamat || `${laporan.latitude?.toFixed(6)}, ${laporan.longitude?.toFixed(6)}`;
+
+    const tgl = new Date(laporan.created_at);
+    document.getElementById('res-tanggal').textContent = tgl.toLocaleDateString('id-ID', {day:'2-digit', month:'long', year:'numeric'});
+
+    // Timeline
+    const container = document.getElementById('timeline-container');
+    const noRiwayat = document.getElementById('no-riwayat');
+    container.innerHTML = '';
+
+    if (!riwayat || riwayat.length === 0) {
+        noRiwayat.classList.remove('hidden');
+    } else {
+        noRiwayat.classList.add('hidden');
+        riwayat.forEach((r, i) => {
+            const dt = new Date(r.created_at);
+            const isLast = i === riwayat.length - 1;
+            const item = document.createElement('div');
+            item.className = 'relative flex gap-4 pb-6 timeline-item';
+            item.style.paddingLeft = '2rem';
+            item.innerHTML = `
+                <div class="absolute left-0 top-0 w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${isLast ? 'text-white' : 'text-slate-400 bg-slate-100'}"
+                     style="${isLast ? 'background:#1e3a5f;' : ''}">
+                    ${STATUS_ICON[r.status] || STATUS_ICON['MENUNGGU']}
+                </div>
+                <div class="flex-1 pt-0.5">
+                    <div class="flex items-center gap-2 mb-1">
+                        <span class="font-semibold text-sm" style="color:#1e3a5f;">${STATUS_LABEL[r.status] || r.status_label || r.status}</span>
+                        ${isLast ? '<span class="text-xs px-2 py-0.5 rounded-full font-semibold" style="background:#f0fdf4;color:#16a34a;">Status Terkini</span>' : ''}
+                    </div>
+                    <p class="text-xs text-slate-400">${dt.toLocaleString('id-ID', {day:'2-digit',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}</p>
+                    ${r.oleh ? `<p class="text-xs text-slate-500 mt-0.5">oleh ${r.oleh}</p>` : ''}
+                    ${r.catatan ? `<p class="text-sm text-slate-600 mt-1 p-2 rounded-lg bg-slate-50">${r.catatan}</p>` : ''}
+                </div>`;
+            container.appendChild(item);
+        });
+    }
+
+    document.getElementById('hasil-section').classList.remove('hidden');
+    document.getElementById('hasil-section').scrollIntoView({behavior:'smooth', block:'start'});
+}
+</script>
+{% endblock %}

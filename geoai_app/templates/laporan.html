@@ -1,0 +1,851 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Laporkan Kerusakan — GeoVision Merauke{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+    /* ── Wizard steps ── */
+    .step-content { display:none; }
+    .step-content.active { display:block; }
+
+    .step-circle {
+        width:36px; height:36px; border-radius:50%; flex-shrink:0;
+        display:flex; align-items:center; justify-content:center;
+        font-weight:700; font-size:13px; transition:all 0.3s;
+        border:2px solid #e2e8f0; background:white; color:#94a3b8;
+    }
+    .step-circle.active { background:#1e3a5f; border-color:#1e3a5f; color:white; box-shadow:0 0 0 4px rgba(30,58,95,0.1); }
+    .step-circle.done   { background:#1e3a5f; border-color:#1e3a5f; color:white; }
+
+    .step-connector { height:2px; flex:1; background:#e2e8f0; transition:background 0.4s; }
+    .step-connector.done { background:#f59e0b; }
+
+    /* ── Drop zone ── */
+    #drop-zone { transition:all 0.2s; }
+    #drop-zone.dragover { border-color:#1e3a5f !important; background:#f0f4f8 !important; }
+
+    /* ── Tab switch ── */
+    .input-tab {
+        flex:1; padding:8px; border-radius:8px; font-size:13px; font-weight:600;
+        border:none; background:transparent; color:#94a3b8;
+        cursor:pointer; transition:all 0.2s; display:flex; align-items:center; justify-content:center; gap:6px;
+    }
+    .input-tab.active { background:white; color:#1e3a5f; box-shadow:0 1px 4px rgba(0,0,0,0.08); }
+
+    /* ── Camera ── */
+    #camera-section { display:none; }
+    #camera-section.active { display:block; }
+    #upload-section.hidden-section { display:none; }
+    #video-preview { width:100%; border-radius:12px; background:#0f172a; display:block; object-fit:cover; min-height:200px; max-height:320px; }
+    #camera-canvas { display:none; }
+    #countdown-overlay { display:none; position:absolute; inset:0; border-radius:12px; background:rgba(0,0,0,0.4); align-items:center; justify-content:center; font-size:64px; font-weight:900; color:white; z-index:10; }
+    #countdown-overlay.show { display:flex; }
+    #camera-flash { display:none; position:absolute; inset:0; border-radius:12px; background:white; z-index:11; pointer-events:none; }
+    #camera-flash.flash { display:block; animation:flashAnim 0.35s ease forwards; }
+    @keyframes flashAnim { 0%{opacity:0.9} 100%{opacity:0} }
+    #cam-captured-wrap { display:none; }
+    #cam-captured-wrap.show { display:block; }
+
+    /* ── Deteksi Realtime overlay ── */
+    #detect-canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; border-radius:12px; z-index:6; }
+    #detect-status-bar { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); z-index:7; pointer-events:none;
+        display:none; align-items:center; gap:6px; padding:5px 12px; border-radius:20px;
+        background:rgba(0,0,0,0.55); backdrop-filter:blur(4px); white-space:nowrap; }
+    #detect-status-bar.show { display:flex; }
+    #detect-pulse { width:7px; height:7px; border-radius:50%; background:#4ade80; flex-shrink:0;
+        animation:detectPulse 1.2s ease-in-out infinite; }
+    @keyframes detectPulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.7)} }
+
+    #btn-capture { width:60px; height:60px; border-radius:50%; padding:0; background:white; border:4px solid #1e3a5f; box-shadow:0 0 0 3px white, 0 0 0 6px #1e3a5f; transition:all 0.15s; margin:0 auto; cursor:pointer; }
+    #btn-capture:active { transform:scale(0.9); }
+    #btn-capture .inner { width:40px; height:40px; border-radius:50%; background:#1e3a5f; margin:0 auto; }
+    .cam-btn { border:none; border-radius:10px; font-weight:600; font-size:12px; cursor:pointer; transition:all 0.18s; display:flex; align-items:center; justify-content:center; gap:6px; }
+    .cam-btn:active { transform:scale(0.95); }
+
+    /* ── AI loading ── */
+    @keyframes scaleIn  { from{transform:scale(0);opacity:0} to{transform:scale(1);opacity:1} }
+    @keyframes drawCheck{ from{stroke-dashoffset:100} to{stroke-dashoffset:0} }
+    @keyframes pulseRing{ 0%{transform:scale(0.8);opacity:0.8} 100%{transform:scale(1.6);opacity:0} }
+    .success-circle { animation:scaleIn  0.5s cubic-bezier(0.175,0.885,0.32,1.275) forwards; }
+    .success-check  { stroke-dasharray:100; stroke-dashoffset:100; animation:drawCheck 0.5s 0.4s ease forwards; }
+    .pulse-ring     { animation:pulseRing 1.4s ease-out infinite; }
+    #map-preview { z-index:1; }
+    #ai-loading { display:none; position:fixed; inset:0; background:rgba(255,255,255,0.92); backdrop-filter:blur(8px); z-index:50; align-items:center; justify-content:center; flex-direction:column; gap:16px; }
+    #ai-loading.show { display:flex; }
+
+    /* ── Toast ── */
+    #custom-toast { position:fixed; top:20px; left:50%; transform:translateX(-50%) translateY(-120%); opacity:0; z-index:9999; transition:all 0.35s cubic-bezier(0.68,-0.55,0.265,1.55); pointer-events:none; }
+    #custom-toast.show { transform:translateX(-50%) translateY(0); opacity:1; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="min-h-screen pt-8 pb-16" style="background:#f8fafc;">
+
+<!-- Toast -->
+<div id="custom-toast" class="flex items-center gap-3 px-5 py-3 rounded-xl text-sm font-semibold shadow-lg" style="background:#fff;border:1px solid #fecaca;color:#dc2626;max-width:340px;">
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path stroke-linecap="round" d="M12 8v4m0 4h.01"/></svg>
+    <span id="toast-message">Pesan peringatan.</span>
+</div>
+
+<div class="max-w-2xl mx-auto px-4 sm:px-6">
+
+    <!-- Header -->
+    <div class="text-center mb-10">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest mb-4" style="background:#e8eef6;color:#1e3a5f;">
+            <svg width="10" height="10" fill="#1e3a5f" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>
+            Form Pelaporan Kerusakan
+        </span>
+        <h1 class="font-display text-3xl sm:text-4xl font-bold mb-3" style="color:#0f172a;">Laporkan Kerusakan Jalan</h1>
+        <p class="text-slate-500 text-sm max-w-sm mx-auto">Bantu tim kami memantau kondisi jalan. Foto Anda akan dianalisis otomatis oleh AI YOLOv8.</p>
+    </div>
+
+    <!-- Step indicator -->
+    <div class="flex items-center mb-8 px-2">
+        <div class="flex flex-col items-center gap-1.5">
+            <div class="step-circle active" id="circle-1">1</div>
+            <span class="text-xs font-semibold hidden sm:block" style="color:#1e3a5f;" id="label-1">Upload Foto</span>
+        </div>
+        <div class="step-connector" id="conn-1-2"></div>
+        <div class="flex flex-col items-center gap-1.5">
+            <div class="step-circle" id="circle-2">2</div>
+            <span class="text-xs font-medium text-slate-400 hidden sm:block" id="label-2">Lokasi</span>
+        </div>
+        <div class="step-connector" id="conn-2-3"></div>
+        <div class="flex flex-col items-center gap-1.5">
+            <div class="step-circle" id="circle-3">3</div>
+            <span class="text-xs font-medium text-slate-400 hidden sm:block" id="label-3">Konfirmasi</span>
+        </div>
+        <div class="step-connector" id="conn-3-4"></div>
+        <div class="flex flex-col items-center gap-1.5">
+            <div class="step-circle" id="circle-4">4</div>
+            <span class="text-xs font-medium text-slate-400 hidden sm:block" id="label-4">Selesai</span>
+        </div>
+    </div>
+
+    <!-- Card wrapper -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+
+        <!-- ═══ STEP 1 ═══ -->
+        <div class="step-content active p-6 sm:p-8" id="step-1">
+            <h2 class="font-display font-bold text-xl mb-1" style="color:#1e3a5f;">Foto Kerusakan Jalan</h2>
+            <p class="text-slate-400 text-sm mb-5">Upload foto atau gunakan kamera langsung untuk merekam kondisi jalan.</p>
+
+            <div class="flex gap-1 p-1 rounded-xl mb-5" style="background:#f1f5f9;">
+                <button class="input-tab active" id="tab-upload" onclick="switchInputTab('upload')">
+                    <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                    Upload Foto
+                </button>
+                <button class="input-tab" id="tab-camera" onclick="switchInputTab('camera')">
+                    <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    Kamera Langsung
+                </button>
+            </div>
+
+            <!-- Upload -->
+            <div id="upload-section">
+                <div id="drop-zone" class="relative border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center cursor-pointer overflow-hidden bg-slate-50 hover:border-slate-300 transition-all" style="min-height:220px;">
+                    <div id="drop-placeholder" class="flex flex-col items-center gap-3 py-10 px-4 text-center">
+                        <div class="w-14 h-14 rounded-2xl flex items-center justify-center" style="background:#e8eef6;">
+                            <svg width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="#1e3a5f" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        </div>
+                        <div>
+                            <p class="font-semibold text-sm text-slate-700">Drag &amp; drop foto ke sini</p>
+                            <p class="text-slate-400 text-xs mt-1">atau klik untuk memilih · JPG, PNG, WebP maks. 10MB</p>
+                        </div>
+                    </div>
+                    <img id="foto-preview" class="hidden absolute inset-0 w-full h-full object-cover">
+                    <div id="preview-overlay" class="hidden absolute inset-0 flex flex-col items-end justify-start p-3" style="background:linear-gradient(to bottom,rgba(0,0,0,0.3) 0%,transparent 50%);">
+                        <button id="btn-ganti-foto" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style="background:rgba(0,0,0,0.5);">Ganti Foto</button>
+                    </div>
+                </div>
+                <input type="file" id="input-foto" accept=".jpg,.jpeg,.png,.webp" class="hidden">
+            </div>
+
+            <!-- Camera -->
+            <div id="camera-section">
+                <div id="cam-live-wrap" class="relative rounded-2xl overflow-hidden mb-3" style="min-height:200px;background:#0f172a;">
+                    <video id="video-preview" autoplay playsinline muted></video>
+                    <canvas id="detect-canvas"></canvas>
+                    <canvas id="camera-canvas"></canvas>
+                    <div id="countdown-overlay"></div>
+                    <div id="camera-flash"></div>
+                    <!-- Status bar bawah -->
+                    <div id="detect-status-bar">
+                        <div id="detect-pulse"></div>
+                        <span id="detect-status-text" class="text-white text-[11px] font-semibold">Deteksi Aktif</span>
+                    </div>
+                </div>
+
+                <!-- Tombol Deteksi AI Realtime -->
+                <button id="btn-deteksi-ai" onclick="toggleDeteksiAI()" class="w-full mb-3 py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all" style="background:#f1f5f9;color:#475569;border:1.5px solid #e2e8f0;">
+                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2"/></svg>
+                    <span id="detect-btn-label">Aktifkan Deteksi AI Realtime</span>
+                    <span id="detect-btn-dot" style="width:8px;height:8px;border-radius:50%;background:#e2e8f0;transition:background 0.3s;"></span>
+                </button>
+
+                <div class="grid grid-cols-3 items-center gap-2 mb-4 px-1">
+                    <div class="flex justify-start">
+                        <button id="btn-switch-cam" class="cam-btn px-3 py-2.5" style="background:#f1f5f9;color:#475569;" onclick="switchCamera()">
+                            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                            <span>Ganti</span>
+                        </button>
+                    </div>
+                    <div class="flex justify-center">
+                        <button id="btn-capture" onclick="capturePhoto()" title="Ambil foto"><div class="inner"></div></button>
+                    </div>
+                    <div class="flex justify-end">
+                        <button id="btn-timer" class="cam-btn px-3 py-2.5" style="background:#f1f5f9;color:#475569;" onclick="toggleTimer()">
+                            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span id="timer-label">Timer Off</span>
+                        </button>
+                    </div>
+                </div>
+                <div id="cam-captured-wrap" class="rounded-2xl overflow-hidden border-2 mb-3" style="border-color:#1e3a5f;">
+                    <div class="relative">
+                        <img id="cam-captured-img" class="w-full object-cover" style="max-height:220px;">
+                        <div class="absolute inset-0 flex flex-col items-end justify-start p-3">
+                            <button onclick="retakePhoto()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style="background:rgba(0,0,0,0.5);">📷 Ulangi</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="lanjutKeLokasi()" class="mt-5 w-full py-3.5 rounded-xl font-bold text-sm transition-all hover:-translate-y-0.5 flex items-center justify-center gap-2" style="background:#1e3a5f;color:white;box-shadow:0 4px 16px rgba(30,58,95,0.2);">
+                Lanjut ke Lokasi
+                <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </button>
+        </div>
+
+        <!-- ═══ STEP 2 ═══ -->
+        <div class="step-content p-6 sm:p-8" id="step-2">
+            <h2 class="font-display font-bold text-xl mb-1" style="color:#1e3a5f;">Lokasi Kerusakan</h2>
+            <p class="text-slate-400 text-sm mb-5">Tandai lokasi tepat menggunakan GPS atau klik langsung di peta.</p>
+
+            <button id="btn-gps" class="w-full py-3 rounded-xl font-semibold text-sm mb-4 flex items-center justify-center gap-2 transition-all hover:-translate-y-0.5" style="background:#1e3a5f;color:white;box-shadow:0 4px 16px rgba(30,58,95,0.2);">
+                <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                Gunakan GPS Otomatis
+            </button>
+            <div id="gps-status" class="hidden text-xs text-center mb-3 py-2 rounded-xl" style="background:#f0f9ff;color:#0369a1;">Mendeteksi lokasi…</div>
+
+            <div class="rounded-2xl overflow-hidden border border-slate-200 mb-4" style="height:220px;">
+                <div id="map-preview" style="height:100%;"></div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Latitude</label>
+                    <input type="text" id="input-lat" readonly placeholder="-8.4957" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:outline-none text-slate-700 font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Longitude</label>
+                    <input type="text" id="input-lon" readonly placeholder="140.3930" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:outline-none text-slate-700 font-mono">
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Alamat / Keterangan Lokasi</label>
+                <textarea id="input-alamat" rows="2" placeholder="Contoh: Jl. Mandala, dekat pertigaan..." class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 resize-none focus:outline-none focus:border-slate-400"></textarea>
+            </div>
+            <div class="mb-6">
+                <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Nama Pelapor</label>
+                <input type="text" id="input-nama" placeholder="Nama Anda (bisa anonim)" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-slate-400">
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="goToStep(1)" class="flex-1 py-3 rounded-xl font-semibold text-sm border border-slate-200 hover:bg-slate-50 transition-colors text-slate-600">← Kembali</button>
+                <button onclick="lanjutKeKonfirmasi()" class="flex-2 px-8 py-3 rounded-xl font-bold text-sm transition-all hover:-translate-y-0.5" style="background:#1e3a5f;color:white;flex:2;">Lanjut ke Konfirmasi →</button>
+            </div>
+        </div>
+
+        <!-- ═══ STEP 3 ═══ -->
+        <div class="step-content p-6 sm:p-8" id="step-3">
+            <h2 class="font-display font-bold text-xl mb-1" style="color:#1e3a5f;">Konfirmasi Laporan</h2>
+            <p class="text-slate-400 text-sm mb-6">Periksa kembali data Anda. AI akan menganalisis foto setelah Anda menekan Kirim.</p>
+
+            <div class="rounded-2xl border border-slate-100 overflow-hidden mb-6">
+                <div class="relative bg-slate-100" style="height:160px;">
+                    <img id="konfirmasi-foto" class="w-full h-full object-cover">
+                </div>
+                <div class="p-4 divide-y divide-slate-50">
+                    <div class="flex justify-between items-center py-2.5">
+                        <span class="text-xs text-slate-400 font-medium">Koordinat</span>
+                        <span id="konfirmasi-koordinat" class="text-sm font-mono font-bold text-blue-600">—</span>
+                    </div>
+                    <div class="flex justify-between items-start py-2.5">
+                        <span class="text-xs text-slate-400 font-medium">Alamat</span>
+                        <span id="konfirmasi-alamat" class="text-sm text-right truncate max-w-xs font-semibold text-slate-700">—</span>
+                    </div>
+                    <div class="flex justify-between items-center py-2.5">
+                        <span class="text-xs text-slate-400 font-medium">Pelapor</span>
+                        <span id="konfirmasi-nama" class="text-sm font-semibold text-slate-700">Anonim</span>
+                    </div>
+                </div>
+            </div>
+
+            <button id="btn-kirim" class="w-full py-4 rounded-xl font-bold text-base flex items-center justify-center gap-2 mb-3 transition-all hover:-translate-y-0.5" style="background:#f59e0b;color:#1e3a5f;box-shadow:0 4px 20px rgba(245,158,11,0.3);">
+                <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                Kirim &amp; Analisis AI
+            </button>
+            <button onclick="goToStep(2)" class="w-full py-3 text-sm font-semibold rounded-xl border border-slate-200 hover:bg-slate-50 transition-colors text-slate-500">← Kembali Edit</button>
+        </div>
+
+        <!-- ═══ STEP 4 ═══ -->
+        <div class="step-content p-6 sm:p-8" id="step-4">
+            <div class="text-center mb-8">
+                <div class="relative w-20 h-20 mx-auto mb-5">
+                    <div class="absolute inset-0 rounded-full pulse-ring" style="background:#1e3a5f;"></div>
+                    <svg class="success-circle w-20 h-20" viewBox="0 0 96 96">
+                        <circle cx="48" cy="48" r="44" fill="#1e3a5f"/>
+                        <polyline class="success-check" points="28,50 42,64 68,34" fill="none" stroke="#f59e0b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <h2 class="font-display text-2xl font-bold mb-2" style="color:#1e3a5f;">Laporan Terkirim!</h2>
+                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full mb-3" style="background:#e8eef6;">
+                    <span class="text-xs text-slate-500">ID Laporan:</span>
+                    <span id="success-id" class="font-bold font-mono" style="color:#1e3a5f;">#—</span>
+                </div>
+                <!-- Kode Tracking -->
+                <div id="tracking-box" class="rounded-xl p-4 text-left" style="background:linear-gradient(135deg,#f0f9ff,#e0f2fe);border:1px solid #bae6fd;">
+                    <p class="text-xs font-semibold uppercase tracking-widest text-blue-600 mb-1">Kode Tracking</p>
+                    <p id="kode-tracking-display" class="font-mono font-bold text-lg" style="color:#1e3a5f;">—</p>
+                    <p class="text-xs text-slate-500 mt-1 mb-2">Simpan kode ini untuk memantau perkembangan laporan Anda.</p>
+                    <a id="link-cek-status" href="/cek-status/" class="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors">
+                        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                        Cek Status Laporan →
+                    </a>
+                </div>
+            </div>
+
+            <h3 class="font-bold text-sm mb-3 text-center" style="color:#1e3a5f;">Hasil Deteksi AI (YOLOv8)</h3>
+            <div class="rounded-2xl overflow-hidden bg-slate-100 mb-5" style="max-height:240px;">
+                <img id="foto-hasil" class="w-full object-contain" style="max-height:240px;">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                <div class="rounded-xl p-4 border border-slate-100 text-center bg-slate-50">
+                    <p class="text-xs text-slate-400 mb-2 font-medium">Jenis Kerusakan</p>
+                    <span id="badge-jenis" class="inline-block px-3 py-1 rounded-full text-sm font-bold">—</span>
+                </div>
+                <div class="rounded-xl p-4 border border-slate-100 text-center bg-slate-50">
+                    <p class="text-xs text-slate-400 mb-2 font-medium">Tingkat Keparahan</p>
+                    <span id="badge-keparahan" class="inline-block px-3 py-1 rounded-full text-sm font-bold">—</span>
+                </div>
+            </div>
+
+            <div class="flex gap-3">
+                <a href="{% url 'peta' %}" class="flex-1 text-center px-6 py-3 rounded-xl font-bold text-sm text-white transition-all hover:-translate-y-0.5" style="background:#1e3a5f;box-shadow:0 4px 16px rgba(30,58,95,0.2);">Lihat di Peta</a>
+                <button onclick="resetForm()" class="flex-1 px-6 py-3 rounded-xl font-semibold text-sm border border-slate-200 hover:bg-slate-50 transition-colors text-slate-600">Laporan Baru</button>
+            </div>
+        </div>
+
+    </div>
+</div>
+</div>
+
+<!-- AI Loading overlay -->
+<div id="ai-loading" role="status">
+    <div class="relative flex items-center justify-center" style="width:80px;height:80px;">
+        <div class="absolute inset-0 rounded-full pulse-ring" style="background:#1e3a5f;"></div>
+        <div class="rounded-full flex items-center justify-center" style="width:72px;height:72px;background:#1e3a5f;">
+            <svg width="32" height="32" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v3M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            </svg>
+        </div>
+    </div>
+    <div class="text-center mt-4">
+        <p class="font-semibold" style="color:#1e3a5f;">AI sedang menganalisis foto…</p>
+        <p class="text-sm text-slate-400 mt-1">Mengunggah koordinat &amp; mendeteksi anomali aspal</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const state = { fotoFile:null, laporanId:null, hasilDeteksi:null, latitude:null, longitude:null };
+let previewMap=null, previewMarker=null;
+const MERAUKE = [-8.4957, 140.3930];
+const LABEL_JENIS     = { LUBANG:'Lubang', RETAK:'Retak', DEGRADASI:'Degradasi' };
+const LABEL_KEPARAHAN = { RINGAN:'Ringan', SEDANG:'Sedang', BERAT:'Berat' };
+
+function showToast(msg) {
+    const toast=document.getElementById('custom-toast');
+    document.getElementById('toast-message').textContent=msg;
+    toast.classList.add('show');
+    setTimeout(()=>toast.classList.remove('show'),3000);
+}
+
+function goToStep(n) {
+    if (n!==1) stopCamera();
+    document.querySelectorAll('.step-content').forEach(el=>el.classList.remove('active'));
+    document.getElementById('step-'+n).classList.add('active');
+    for (let i=1;i<=4;i++) {
+        const c=document.getElementById('circle-'+i);
+        c.classList.remove('active','done');
+        if (i<n) c.classList.add('done');
+        else if (i===n) c.classList.add('active');
+        const lbl=document.getElementById('label-'+i);
+        if (lbl) { lbl.style.color=i<=n?'#1e3a5f':'#94a3b8'; lbl.style.fontWeight=i===n?'600':'400'; }
+    }
+    for (let i=1;i<=3;i++) document.getElementById('conn-'+i+'-'+(i+1)).classList.toggle('done',i<n);
+    if (n===2) setTimeout(initPreviewMap,150);
+    if (n===3) updateKonfirmasi();
+    window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function switchInputTab(tab) {
+    if (tab==='upload') {
+        document.getElementById('tab-upload').classList.add('active');
+        document.getElementById('tab-camera').classList.remove('active');
+        document.getElementById('upload-section').classList.remove('hidden-section');
+        document.getElementById('camera-section').classList.remove('active');
+        stopCamera();
+    } else {
+        document.getElementById('tab-camera').classList.add('active');
+        document.getElementById('tab-upload').classList.remove('active');
+        document.getElementById('camera-section').classList.add('active');
+        document.getElementById('upload-section').classList.add('hidden-section');
+        startCamera();
+    }
+}
+
+const dropZone=document.getElementById('drop-zone');
+const inputFoto=document.getElementById('input-foto');
+const fotoPreview=document.getElementById('foto-preview');
+dropZone.addEventListener('click',e=>{if(e.target.id!=='btn-ganti-foto')inputFoto.click();});
+dropZone.addEventListener('dragover',e=>{e.preventDefault();dropZone.classList.add('dragover');});
+dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop',e=>{e.preventDefault();dropZone.classList.remove('dragover');if(e.dataTransfer.files[0])prosesFile(e.dataTransfer.files[0]);});
+inputFoto.addEventListener('change',()=>{if(inputFoto.files[0])prosesFile(inputFoto.files[0]);});
+
+function prosesFile(file) {
+    if (file.size>10*1024*1024){showToast('Ukuran file maksimal 10 MB!');return;}
+    state.fotoFile=file;
+    const reader=new FileReader();
+    reader.onload=e=>{fotoPreview.src=e.target.result;fotoPreview.classList.remove('hidden');document.getElementById('drop-placeholder').classList.add('hidden');document.getElementById('preview-overlay').classList.remove('hidden');};
+    reader.readAsDataURL(file);
+}
+
+let cameraStream=null,facingMode='user',timerSeconds=0,isCapturing=false,countdownHandle=null;
+const videoEl=document.getElementById('video-preview');
+const canvasEl=document.getElementById('camera-canvas');
+const capturedImg=document.getElementById('cam-captured-img');
+const capturedWrap=document.getElementById('cam-captured-wrap');
+
+async function startCamera() {
+    try { cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode},audio:false}); videoEl.srcObject=cameraStream; }
+    catch(err){ showToast('Kamera tidak terdeteksi atau izin ditolak.'); }
+}
+function stopCamera() {
+    if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;}
+    if(countdownHandle){clearInterval(countdownHandle);countdownHandle=null;}
+    document.getElementById('countdown-overlay').classList.remove('show');
+    isCapturing=false;
+}
+function switchCamera(){facingMode=facingMode==='environment'?'user':'environment';stopCamera();startCamera();}
+function toggleTimer(){
+    const cycles=[0,3,5];const idx=cycles.indexOf(timerSeconds);
+    timerSeconds=cycles[(idx+1)%cycles.length];
+    const labelMap={0:'Timer Off',3:'3 dtk',5:'5 dtk'};
+    document.getElementById('timer-label').textContent=labelMap[timerSeconds];
+    const btn=document.getElementById('btn-timer');
+    btn.style.background=timerSeconds>0?'#dbeafe':'#f1f5f9';
+    btn.style.color=timerSeconds>0?'#1d4ed8':'#475569';
+}
+function capturePhoto(){
+    if(isCapturing||!cameraStream)return;
+    if(timerSeconds>0){
+        isCapturing=true;let remaining=timerSeconds;
+        const overlay=document.getElementById('countdown-overlay');
+        overlay.textContent=remaining;overlay.classList.add('show');
+        countdownHandle=setInterval(()=>{remaining--;if(remaining<=0){clearInterval(countdownHandle);countdownHandle=null;overlay.classList.remove('show');doCapture();isCapturing=false;}else{overlay.textContent=remaining;}},1000);
+    }else{doCapture();}
+}
+function doCapture(){
+    const ctx=canvasEl.getContext('2d');
+    canvasEl.width=videoEl.videoWidth||640;canvasEl.height=videoEl.videoHeight||480;
+    if(facingMode==='user'){ctx.translate(canvasEl.width,0);ctx.scale(-1,1);}
+    ctx.drawImage(videoEl,0,0,canvasEl.width,canvasEl.height);
+    const flashEl=document.getElementById('camera-flash');
+    flashEl.classList.remove('flash');void flashEl.offsetWidth;flashEl.classList.add('flash');
+    canvasEl.toBlob(blob=>{const file=new File([blob],'kamera.jpg',{type:'image/jpeg'});state.fotoFile=file;capturedImg.src=URL.createObjectURL(blob);capturedWrap.classList.add('show');},'image/jpeg');
+}
+function retakePhoto(){capturedWrap.classList.remove('show');state.fotoFile=null;if(!cameraStream)startCamera();}
+function lanjutKeLokasi(){if(!state.fotoFile){showToast('Mohon unggah atau jepret foto jalan rusak terlebih dahulu!');return;}goToStep(2);}
+
+/* Reverse geocoding via Nominatim — auto-isi alamat dari koordinat */
+async function reverseGeocode(lat, lng) {
+    try {
+        const r = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
+            { headers: { 'Accept-Language': 'id', 'User-Agent': 'GeoVisionMerauke/1.0' } }
+        );
+        const d = await r.json();
+        if (!d || !d.address) return;
+        const a = d.address;
+        const alamatEl = document.getElementById('input-alamat');
+        /* Hanya isi jika field masih kosong — jangan timpa yang sudah diketik */
+        if (!alamatEl.value.trim()) {
+            const parts = [a.road, a.suburb || a.village || a.neighbourhood, a.city || a.town || a.county]
+                .filter(Boolean);
+            alamatEl.value = parts.length ? parts.join(', ') : (d.display_name || '');
+        }
+    } catch(e) { /* Nominatim tidak tersedia, tidak apa-apa */ }
+}
+
+function initPreviewMap(){
+    if(previewMap){previewMap.invalidateSize();return;}
+    previewMap=L.map('map-preview').setView(MERAUKE,14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(previewMap);
+    previewMap.on('click', e => {
+        setKoordinat(e.latlng.lat, e.latlng.lng);
+        reverseGeocode(e.latlng.lat, e.latlng.lng); /* auto-isi alamat saat klik peta */
+    });
+    if(state.latitude&&state.longitude)setKoordinat(state.latitude,state.longitude);
+}
+function setKoordinat(lat,lng){
+    state.latitude=lat;state.longitude=lng;
+    document.getElementById('input-lat').value=parseFloat(lat).toFixed(8);
+    document.getElementById('input-lon').value=parseFloat(lng).toFixed(8);
+    if(previewMarker)previewMap.removeLayer(previewMarker);
+    previewMarker=L.marker([lat,lng]).addTo(previewMap);
+    previewMap.setView([lat,lng],17);
+}
+
+document.getElementById('btn-gps').addEventListener('click', () => {
+    if (!navigator.geolocation) { showToast('Browser tidak mendukung GPS.'); return; }
+
+    const gpsStatus = document.getElementById('gps-status');
+    const btn       = document.getElementById('btn-gps');
+
+    btn.disabled = true; btn.style.opacity = '0.65';
+    gpsStatus.classList.remove('hidden');
+    gpsStatus.style.cssText = 'display:block;background:#f0f9ff;color:#0369a1;border-radius:12px;padding:8px 12px;font-size:12px;text-align:center;margin-bottom:12px;';
+    gpsStatus.textContent = '🛰 Mencari sinyal GPS terbaik...';
+
+    function showAccStatus(acc) {
+        const accStr = acc < 1000 ? `±${Math.round(acc)} m` : `±${(acc / 1000).toFixed(1)} km`;
+        if (acc <= 30) {
+            gpsStatus.style.cssText = 'display:block;background:#f0fdf4;color:#16a34a;border-radius:12px;padding:8px 12px;font-size:12px;text-align:center;margin-bottom:12px;';
+            gpsStatus.textContent = `✓ Lokasi sangat akurat (${accStr})`;
+        } else if (acc <= 200) {
+            gpsStatus.style.cssText = 'display:block;background:#f0fdf4;color:#16a34a;border-radius:12px;padding:8px 12px;font-size:12px;text-align:center;margin-bottom:12px;';
+            gpsStatus.textContent = `✓ Lokasi akurat (${accStr})`;
+        } else if (acc <= 1000) {
+            gpsStatus.style.cssText = 'display:block;background:#fefce8;color:#ca8a04;border-radius:12px;padding:8px 12px;font-size:12px;text-align:center;margin-bottom:12px;';
+            gpsStatus.textContent = `⚠ Akurasi sedang (${accStr}) — masih memperbarui...`;
+        } else {
+            gpsStatus.style.cssText = 'display:block;background:#fff7ed;color:#c2410c;border-radius:12px;padding:8px 12px;font-size:12px;text-align:center;margin-bottom:12px;';
+            gpsStatus.textContent = `⚠ Akurasi rendah (${accStr}) — klik peta untuk atur manual`;
+        }
+    }
+
+    let watchId   = null;
+    let bestAcc   = Infinity;
+    let stopTimer = null;
+
+    function stopWatch() {
+        if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+        if (stopTimer) { clearTimeout(stopTimer); stopTimer = null; }
+        btn.disabled = false; btn.style.opacity = '1';
+    }
+
+    /* watchPosition: terus memperbarui sampai akurasi cukup atau timeout */
+    watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+            const { latitude: lat, longitude: lng, accuracy: acc } = pos.coords;
+
+            /* Tolak lokasi berbasis IP (> 2 km akurasi) */
+            if (acc > 2000) {
+                gpsStatus.style.cssText = 'display:block;background:#fef2f2;color:#dc2626;border-radius:12px;padding:8px 12px;font-size:12px;text-align:center;margin-bottom:12px;';
+                gpsStatus.textContent = `📡 Sinyal GPS lemah (±${Math.round(acc)} m) — menunggu...`;
+                return;
+            }
+
+            /* Update hanya jika lebih akurat dari pembacaan sebelumnya */
+            if (acc < bestAcc) {
+                bestAcc = acc;
+                setKoordinat(lat, lng);
+                reverseGeocode(lat, lng);
+
+                if (window._accCircle) { window._accCircle.remove(); window._accCircle = null; }
+                window._accCircle = L.circle([lat, lng], {
+                    radius: acc, color: '#1e3a5f', fillColor: '#1e3a5f',
+                    fillOpacity: 0.07, weight: 1.5, dashArray: '4 4',
+                }).addTo(previewMap);
+
+                showAccStatus(acc);
+            }
+
+            /* Akurasi sudah sangat baik — berhenti watch */
+            if (acc <= 30) stopWatch();
+        },
+        (err) => {
+            stopWatch();
+            gpsStatus.style.cssText = 'display:block;background:#fef2f2;color:#dc2626;border-radius:12px;padding:8px 12px;font-size:12px;text-align:center;margin-bottom:12px;';
+            const msgs = {
+                1: '✗ Izin lokasi ditolak — aktifkan di pengaturan browser.',
+                2: '✗ GPS tidak tersedia. Klik peta untuk lokasi manual.',
+                3: '✗ GPS timeout. Klik peta untuk lokasi manual.',
+            };
+            gpsStatus.textContent = msgs[err.code] || '✗ GPS gagal. Klik peta untuk lokasi manual.';
+        },
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
+    );
+
+    /* Paksa berhenti setelah 20 detik — pakai posisi terbaik yang sudah didapat */
+    stopTimer = setTimeout(() => {
+        stopWatch();
+        if (bestAcc === Infinity) {
+            gpsStatus.style.cssText = 'display:block;background:#fef2f2;color:#dc2626;border-radius:12px;padding:8px 12px;font-size:12px;text-align:center;margin-bottom:12px;';
+            gpsStatus.textContent = '✗ GPS tidak merespons. Klik peta untuk tentukan lokasi.';
+        }
+    }, 20000);
+});
+function lanjutKeKonfirmasi(){if(!state.latitude||!state.longitude){showToast('Mohon tandai lokasi kerusakan di peta terlebih dahulu!');return;}goToStep(3);}
+
+function updateKonfirmasi(){
+    document.getElementById('konfirmasi-foto').src=capturedImg.src||fotoPreview.src;
+    document.getElementById('konfirmasi-koordinat').textContent=parseFloat(state.latitude).toFixed(5)+', '+parseFloat(state.longitude).toFixed(5);
+    document.getElementById('konfirmasi-alamat').textContent=document.getElementById('input-alamat').value||'—';
+    document.getElementById('konfirmasi-nama').textContent=document.getElementById('input-nama').value||'Anonim';
+}
+
+document.getElementById('btn-kirim').addEventListener('click',async()=>{
+    const aiLoading=document.getElementById('ai-loading');aiLoading.classList.add('show');
+    try{
+        const fd=new FormData();
+        fd.append('foto',state.fotoFile);
+        fd.append('nama_pelapor',document.getElementById('input-nama').value||'Anonim');
+        fd.append('latitude',state.latitude||MERAUKE[0]);
+        fd.append('longitude',state.longitude||MERAUKE[1]);
+        fd.append('alamat',document.getElementById('input-alamat').value||'');
+        const res=await fetch('/api/laporan/buat/',{method:'POST',body:fd});
+        const data=await res.json();
+
+        if(!data.sukses){
+            aiLoading.classList.remove('show');
+            showToast(data.pesan||'Terjadi kesalahan di server.');
+            return;
+        }
+
+        state.laporanId=data.laporan.id;
+        state.hasilDeteksi=data.hasil_deteksi;
+        const h=data.hasil_deteksi;
+        let imageUrl=data.laporan.foto_hasil_url||data.laporan.foto_url;
+        document.getElementById('foto-hasil').src=imageUrl+'?t='+new Date().getTime();
+        const bj=document.getElementById('badge-jenis');
+        bj.textContent=LABEL_JENIS[h.jenis_kerusakan]||h.jenis_kerusakan||'Belum terdeteksi';
+        bj.style.background=h.jenis_kerusakan==='LUBANG'?'#fef2f2':(h.jenis_kerusakan==='RETAK'?'#fff7ed':'#fefce8');
+        bj.style.color=h.jenis_kerusakan==='LUBANG'?'#dc2626':(h.jenis_kerusakan==='RETAK'?'#ea580c':'#ca8a04');
+        const bk=document.getElementById('badge-keparahan');
+        bk.textContent=LABEL_KEPARAHAN[h.tingkat_keparahan]||h.tingkat_keparahan||'—';
+        bk.style.background=h.tingkat_keparahan==='BERAT'?'#fef2f2':(h.tingkat_keparahan==='SEDANG'?'#fff7ed':'#f0fdf4');
+        bk.style.color=h.tingkat_keparahan==='BERAT'?'#dc2626':(h.tingkat_keparahan==='SEDANG'?'#c2410c':'#16a34a');
+        document.getElementById('success-id').textContent='#'+state.laporanId;
+        const kode = data.kode_tracking || data.laporan?.kode_tracking || '';
+        document.getElementById('kode-tracking-display').textContent = kode || '—';
+        if (kode) {
+            document.getElementById('link-cek-status').href = '/cek-status/?kode=' + encodeURIComponent(kode);
+        }
+        aiLoading.classList.remove('show');goToStep(4);
+    }catch(err){
+        aiLoading.classList.remove('show');
+        console.error('[btn-kirim] error:', err);
+        showToast('Gagal terhubung ke server. Coba lagi.');
+    }
+});
+function resetForm(){window.location.reload();}
+
+/* ══════════════════════════════════════════════════════════
+   DETEKSI AI REALTIME — bounding box overlay di live kamera
+   ══════════════════════════════════════════════════════════ */
+const DETECT_WARNA = { LUBANG:'#ef4444', RETAK:'#f59e0b', DEGRADASI:'#94a3b8' };
+const DETECT_LABEL = { LUBANG:'Lubang', RETAK:'Retak', DEGRADASI:'Degradasi' };
+
+let _detectActive     = false;
+let _detectTimer      = null;
+let _detectCtx        = null;
+let _detectRequesting = false;
+let _lastBoxes        = [];   /* box terakhir — tetap ditampilkan saat server masih proses */
+let _animFrame        = null; /* requestAnimationFrame handle */
+const _PERSIST_MS     = 700;  /* ms kotak tetap tampil setelah terakhir terdeteksi */
+
+function toggleDeteksiAI() {
+    _detectActive ? stopDeteksiAI() : startDeteksiAI();
+}
+
+function startDeteksiAI() {
+    const video = document.getElementById('video-preview');
+    if (!video || !video.srcObject) { showToast('Aktifkan kamera terlebih dahulu.'); return; }
+    _detectActive = true;
+    _lastBoxes    = [];
+
+    const canvas = document.getElementById('detect-canvas');
+    _detectCtx   = canvas.getContext('2d');
+
+    document.getElementById('btn-deteksi-ai').style.cssText   = 'background:#1e3a5f;color:white;border:1.5px solid #1e3a5f;width:100%;margin-bottom:0.75rem;padding:0.625rem 0;border-radius:0.75rem;font-weight:600;font-size:0.875rem;display:flex;align-items:center;justify-content:center;gap:0.5rem;transition:all 0.2s;';
+    document.getElementById('detect-btn-label').textContent   = 'Deteksi AI Aktif';
+    document.getElementById('detect-btn-dot').style.background = '#4ade80';
+    document.getElementById('detect-status-bar').classList.add('show');
+
+    _detectApiLoop();   /* loop kirim frame ke server */
+    _detectDrawLoop();  /* loop render box ke canvas (60fps) */
+}
+
+function stopDeteksiAI() {
+    _detectActive = false;
+    if (_detectTimer) { clearTimeout(_detectTimer); _detectTimer = null; }
+    if (_animFrame)   { cancelAnimationFrame(_animFrame); _animFrame = null; }
+    _lastBoxes = [];
+
+    const canvas = document.getElementById('detect-canvas');
+    if (_detectCtx) _detectCtx.clearRect(0, 0, canvas.width, canvas.height);
+
+    document.getElementById('btn-deteksi-ai').style.cssText   = 'background:#f1f5f9;color:#475569;border:1.5px solid #e2e8f0;width:100%;margin-bottom:0.75rem;padding:0.625rem 0;border-radius:0.75rem;font-weight:600;font-size:0.875rem;display:flex;align-items:center;justify-content:center;gap:0.5rem;transition:all 0.2s;';
+    document.getElementById('detect-btn-label').textContent   = 'Aktifkan Deteksi AI Realtime';
+    document.getElementById('detect-btn-dot').style.background = '#e2e8f0';
+    document.getElementById('detect-status-bar').classList.remove('show');
+}
+
+/* Loop API: kirim frame ke server secepat server bisa merespons */
+async function _detectApiLoop() {
+    if (!_detectActive) return;
+
+    if (_detectRequesting) {
+        /* Server masih proses — coba lagi next frame */
+        _detectTimer = setTimeout(_detectApiLoop, 16);
+        return;
+    }
+
+    const video = document.getElementById('video-preview');
+    if (!video || video.readyState < 2) {
+        _detectTimer = setTimeout(_detectApiLoop, 500);
+        return;
+    }
+
+    /* Resize frame ke 320×240 — payload kecil, inferensi cepat untuk realtime */
+    const SEND_W = 320, SEND_H = 240;
+    const tmp = document.createElement('canvas');
+    tmp.width = SEND_W; tmp.height = SEND_H;
+    tmp.getContext('2d').drawImage(video, 0, 0, SEND_W, SEND_H);
+    const base64 = tmp.toDataURL('image/jpeg', 0.55);
+
+    _detectRequesting = true;
+    try {
+        const res  = await fetch('/api/deteksi-realtime/', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({image: base64}),
+        });
+        const data = await res.json();
+        if (_detectActive) {
+            const now     = Date.now();
+            const newBoxes = data.boxes || [];
+
+            if (newBoxes.length > 0) {
+                /* Deteksi baru — perbarui posisi dan timestamp */
+                _lastBoxes = newBoxes.map(b => ({...b, _ts: now}));
+            } else {
+                /* Tidak terdeteksi frame ini — buang kotak yang sudah kedaluwarsa */
+                _lastBoxes = _lastBoxes.filter(b => now - (b._ts || 0) <= _PERSIST_MS);
+            }
+
+            const statusTxt = document.getElementById('detect-status-text');
+            if (_lastBoxes.length === 0) {
+                statusTxt.textContent = 'Tidak terdeteksi';
+                statusTxt.style.color = '#86efac';
+            } else {
+                statusTxt.textContent = `${_lastBoxes.length} objek terdeteksi`;
+                statusTxt.style.color = '#fca5a5';
+            }
+        }
+    } catch(e) { /* jaringan error, lanjut */ }
+    finally { _detectRequesting = false; }
+
+    /* Jeda 150ms — cukup untuk CPU bernafas, tetap terasa responsif */
+    if (_detectActive) _detectTimer = setTimeout(_detectApiLoop, 150);
+}
+
+/* Loop gambar: redraw box setiap frame via requestAnimationFrame (smooth 60fps) */
+function _detectDrawLoop() {
+    if (!_detectActive) return;
+
+    const video  = document.getElementById('video-preview');
+    const canvas = document.getElementById('detect-canvas');
+    if (!canvas || !_detectCtx) { _animFrame = requestAnimationFrame(_detectDrawLoop); return; }
+
+    const vw = video.videoWidth  || 640;
+    const vh = video.videoHeight || 480;
+
+    if (canvas.width !== vw || canvas.height !== vh) {
+        canvas.width  = vw;
+        canvas.height = vh;
+    }
+    canvas.style.width  = video.clientWidth  + 'px';
+    canvas.style.height = video.clientHeight + 'px';
+
+    _drawBoxes(_lastBoxes, vw, vh);
+
+    _animFrame = requestAnimationFrame(_detectDrawLoop);
+}
+
+function _drawBoxes(boxes, W, H) {
+    const ctx = _detectCtx;
+    if (!ctx) return;
+    ctx.clearRect(0, 0, W, H);
+
+    boxes.forEach(b => {
+        const x = b.x1 * W, y = b.y1 * H;
+        const w = (b.x2 - b.x1) * W, h = (b.y2 - b.y1) * H;
+        const color = DETECT_WARNA[b.jenis] || '#ef4444';
+        const pct   = Math.round(b.confidence * 100);
+        const lbl   = `${DETECT_LABEL[b.jenis] || b.jenis} ${pct}%`;
+
+        /* Fill semi-transparan */
+        ctx.fillStyle = color + '28';
+        ctx.fillRect(x, y, w, h);
+
+        /* Border box */
+        ctx.strokeStyle = color;
+        ctx.lineWidth   = 2;
+        ctx.strokeRect(x, y, w, h);
+
+        /* Sudut tebal (corner accents) */
+        const cs = Math.min(16, w * 0.2, h * 0.2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth   = 3.5;
+        [[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]].forEach(([cx,cy,dx,dy])=>{
+            ctx.beginPath();
+            ctx.moveTo(cx + dx*cs, cy);
+            ctx.lineTo(cx, cy);
+            ctx.lineTo(cx, cy + dy*cs);
+            ctx.stroke();
+        });
+
+        /* Label */
+        ctx.font = 'bold 11px "Plus Jakarta Sans",sans-serif';
+        const tw = ctx.measureText(lbl).width + 14;
+        const lh = 20;
+        const ly = y >= lh + 4 ? y - lh - 2 : y + 2;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(x, ly, tw, lh, 3) : ctx.rect(x, ly, tw, lh);
+        ctx.fill();
+        ctx.fillStyle = 'white';
+        ctx.fillText(lbl, x + 7, ly + 13.5);
+    });
+}
+
+/* Hentikan deteksi saat tab berganti atau foto diambil */
+const _origSwitchTab   = window.switchInputTab;
+window.switchInputTab  = function(tab) { if(tab !== 'camera') stopDeteksiAI(); _origSwitchTab && _origSwitchTab(tab); };
+const _origCapture     = window.capturePhoto;
+window.capturePhoto    = function() { stopDeteksiAI(); _origCapture && _origCapture(); };
+const _origRetake      = window.retakePhoto;
+window.retakePhoto     = function() { _origRetake && _origRetake(); };
+</script>
+{% endblock %}

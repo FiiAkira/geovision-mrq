@@ -1,0 +1,67 @@
+"""
+api_urls.py — geoai_app
+URL routes untuk REST API sistem monitoring kerusakan jalan.
+
+Semua endpoint diawali dengan /api/ (prefix di urls.py utama).
+"""
+
+from django.urls import path
+from . import views
+from . import admin_views
+
+app_name = 'geoai_api'
+
+urlpatterns = [
+    # ------------------------------------------------------------------
+    # Laporan
+    # ------------------------------------------------------------------
+
+    # GET  /api/laporan/          → daftar semua laporan (+ filter & pagination)
+    path(
+        'laporan/',
+        views.laporan_list,
+        name='laporan-list',
+    ),
+
+    # POST /api/laporan/buat/     → upload foto + deteksi YOLOv8 + simpan DB
+    path(
+        'laporan/buat/',
+        views.laporan_buat,
+        name='laporan-buat',
+    ),
+
+    # GET  /api/laporan/<id>/     → detail satu laporan
+    path(
+        'laporan/<int:laporan_id>/',
+        views.laporan_detail,
+        name='laporan-detail',
+    ),
+
+    # PUT  /api/laporan/<id>/update-status/  → update status oleh admin
+    path(
+        'laporan/<int:laporan_id>/update-status/',
+        views.laporan_update_status,
+        name='laporan-update-status',
+    ),
+
+    # ------------------------------------------------------------------
+    # Statistik
+    # ------------------------------------------------------------------
+
+    # GET  /api/statistik/        → ringkasan per jenis, status, keparahan
+    path(
+        'statistik/',
+        views.statistik,
+        name='statistik',
+    ),
+
+    path('admin/login/',  views.admin_login,              name='admin-login'),
+    path('admin/logout/', admin_views.api_admin_logout,   name='admin-logout'),
+    path('admin/me/',     views.admin_me,                 name='admin-me'),
+
+    # POST /api/deteksi-realtime/ → bounding box dari frame kamera (tidak simpan DB)
+    path('deteksi-realtime/', views.deteksi_realtime, name='deteksi-realtime'),
+
+    # GET /api/laporan/cek-status/?kode=GVM-... → cek status publik
+    path('laporan/cek-status/', views.cek_status_laporan, name='cek-status'),
+]

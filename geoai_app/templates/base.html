@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}GeoVision Merauke — Sistem Monitoring Kerusakan Jalan{% endblock %}</title>
+    <meta name="description" content="Sistem Monitoring dan Pelaporan Kerusakan Infrastruktur Jalan Berbasis Kecerdasan Buatan di Kota Merauke">
+
+    {% load static %}
+
+    <link rel="icon" type="image/svg+xml" href="{% static 'Icon_Geovision.svg' %}">
+    <link rel="shortcut icon" href="{% static 'Icon_Geovision.svg' %}">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        navy: {
+                            50:  '#e8eef6', 100: '#c5d3e8', 200: '#9eb6d8',
+                            300: '#7798c7', 400: '#5a81ba', 500: '#3d6aad',
+                            600: '#2e5496', 700: '#1e3a5f', 800: '#172d4a', 900: '#101f34',
+                        },
+                        gold: { 300:'#fcd34d', 400:'#fbbf24', 500:'#f59e0b', 600:'#d97706' }
+                    },
+                    fontFamily: {
+                        sans:    ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+                        display: ['Sora', 'system-ui', 'sans-serif'],
+                        mono:    ['JetBrains Mono', 'monospace'],
+                    },
+                    boxShadow: {
+                        'card':       '0 2px 16px 0 rgba(30,58,95,0.10)',
+                        'card-hover': '0 8px 32px 0 rgba(30,58,95,0.18)',
+                        'glow':       '0 0 24px 0 rgba(245,158,11,0.22)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <script src="https://cdn.jsdelivr.net/npm/tsparticles@2.12.0/tsparticles.bundle.min.js"></script>
+
+    {% block extra_css %}{% endblock %}
+
+    <style>
+        :root { --navy: #1e3a5f; --gold: #f59e0b; }
+        html { scroll-behavior: smooth; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #1e3a5f; border-radius: 3px; }
+        @keyframes fadeUp { from{opacity:0;transform:translateY(24px)} to{opacity:1;transform:translateY(0)} }
+        @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+        .animate-fade-up { animation: fadeUp 0.6s ease forwards; }
+        .animate-fade-in { animation: fadeIn 0.5s ease forwards; }
+        .delay-100{animation-delay:0.1s} .delay-200{animation-delay:0.2s}
+        .delay-300{animation-delay:0.3s} .delay-400{animation-delay:0.4s}
+        .navbar-scrolled { background: rgba(30,58,95,0.98) !important; box-shadow: 0 2px 20px rgba(30,58,95,0.3); }
+        .nav-link-active { color: #f59e0b !important; }
+        #tsparticles {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="font-sans bg-slate-50 text-slate-800 antialiased relative">
+
+    <nav id="navbar" class="fixed top-0 left-0 right-0 z-50 transition-all duration-300" style="background:#101f34;">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+
+                <a href="{% url 'index' %}" class="flex items-center gap-2.5 group flex-shrink-0">
+                    <img src="{% static 'Icon_Geovision.svg' %}" alt="Logo GeoVision Merauke" class="h-8 w-auto">
+                    <div>
+                        <span class="font-display font-bold text-white text-base leading-none">GeoVision</span>
+                        <span class="block text-yellow-400 text-[10px] font-semibold leading-none tracking-wide mt-0.5">Merauke</span>
+                    </div>
+                </a>
+
+                <div class="hidden md:flex items-center gap-1">
+                    <a href="{% url 'index' %}" class="nav-link px-4 py-2 text-white/85 hover:text-yellow-400 text-sm font-medium transition-colors duration-200 rounded-lg hover:bg-white/5">Beranda</a>
+                    <a href="{% url 'peta' %}" class="nav-link px-4 py-2 text-white/85 hover:text-yellow-400 text-sm font-medium transition-colors duration-200 rounded-lg hover:bg-white/5">Peta</a>
+                    <a href="{% url 'laporan' %}" class="nav-link px-4 py-2 text-white/85 hover:text-yellow-400 text-sm font-medium transition-colors duration-200 rounded-lg hover:bg-white/5">Laporkan</a>
+                    <a href="{% url 'cek_status' %}" class="nav-link px-4 py-2 text-white/85 hover:text-yellow-400 text-sm font-medium transition-colors duration-200 rounded-lg hover:bg-white/5">Cek Status</a>
+                    <a href="{% url 'admin_login' %}" class="ml-3 px-4 py-2 bg-yellow-500 hover:bg-yellow-400 text-navy-700 text-sm font-bold rounded-xl transition-all duration-200 hover:shadow-glow" style="color:#0f172a;">Masuk Admin</a>
+                </div>
+
+                <button id="hamburger" class="md:hidden flex flex-col gap-1.5 p-2 rounded-lg hover:bg-white/10 transition" aria-label="Menu" aria-expanded="false">
+                    <span class="hamburger-line block w-6 h-0.5 bg-white transition-all duration-300"></span>
+                    <span class="hamburger-line block w-6 h-0.5 bg-white transition-all duration-300"></span>
+                    <span class="hamburger-line block w-6 h-0.5 bg-white transition-all duration-300"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile menu -->
+        <div id="mobile-menu" class="hidden md:hidden border-t border-white/10" style="background:#0d1a2a;">
+            <div class="px-4 py-3 flex flex-col gap-1">
+                <a href="{% url 'index' %}"      class="px-4 py-3 text-white/85 hover:text-yellow-400 hover:bg-white/5 rounded-lg text-sm font-medium transition-colors">Beranda</a>
+                <a href="{% url 'peta' %}"        class="px-4 py-3 text-white/85 hover:text-yellow-400 hover:bg-white/5 rounded-lg text-sm font-medium transition-colors">Peta</a>
+                <a href="{% url 'laporan' %}"     class="px-4 py-3 text-white/85 hover:text-yellow-400 hover:bg-white/5 rounded-lg text-sm font-medium transition-colors">Laporkan</a>
+                <a href="{% url 'cek_status' %}"  class="px-4 py-3 text-white/85 hover:text-yellow-400 hover:bg-white/5 rounded-lg text-sm font-medium transition-colors">Cek Status</a>
+                <a href="{% url 'admin_login' %}" class="mt-2 px-4 py-3 bg-yellow-500 text-navy-700 font-bold rounded-xl text-sm text-center" style="color:#0f172a;">Masuk Admin</a>
+            </div>
+        </div>
+    </nav>
+
+    <main style="padding-top:64px;">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="bg-navy-900 text-white relative z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+
+                <div>
+                    <div class="flex items-center gap-2.5 mb-4">
+                        <img src="{% static 'Icon_Geovision.svg' %}" alt="Logo" class="h-8 w-auto">
+                        <span class="font-display font-bold text-white text-base leading-none">GeoVision Merauke</span>
+                    </div>
+                    <p class="text-white/60 text-sm leading-relaxed">
+                        Sistem Monitoring dan Pelaporan Kerusakan Infrastruktur Jalan Berbasis Sistem Informasi Geografis dan Kecerdasan Buatan di Kota Merauke.
+                    </p>
+                </div>
+
+                <div>
+                    <h3 class="text-yellow-400 text-[10px] font-semibold tracking-widest uppercase mb-4">Navigasi</h3>
+                    <ul class="space-y-2">
+                        <li><a href="{% url 'index' %}"      class="text-white/60 hover:text-yellow-400 text-sm transition-colors">Beranda</a></li>
+                        <li><a href="{% url 'peta' %}"       class="text-white/60 hover:text-yellow-400 text-sm transition-colors">Peta Kerusakan</a></li>
+                        <li><a href="{% url 'laporan' %}"    class="text-white/60 hover:text-yellow-400 text-sm transition-colors">Laporkan Kerusakan</a></li>
+                        <li><a href="{% url 'cek_status' %}" class="text-white/60 hover:text-yellow-400 text-sm transition-colors">Cek Status Laporan</a></li>
+                    </ul>
+                </div>
+
+                <div>
+                    <h3 class="text-yellow-400 text-[10px] font-semibold tracking-widest uppercase mb-4">Tentang</h3>
+                    <ul class="space-y-2 text-sm text-white/60">
+                        <li class="flex items-start gap-2">
+                            <svg class="w-4 h-4 mt-0.5 flex-shrink-0 text-yellow-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                            Universitas Musamus
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <svg class="w-4 h-4 mt-0.5 flex-shrink-0 text-yellow-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                            Kota Merauke, Papua Selatan
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <svg class="w-4 h-4 mt-0.5 flex-shrink-0 text-yellow-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+                            Django · YOLOv8 · Leaflet
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <p class="text-white/40 text-sm">© 2026 GeoVision Merauke — Universitas Musamus.</p>
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
+                    <span class="text-white/40 text-xs">Sistem Aktif</span>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        const navbar = document.getElementById('navbar');
+        window.addEventListener('scroll', () => {
+            if (window.scrollY > 20) {
+                navbar.style.background = 'rgba(16,31,52,0.98)';
+                navbar.style.boxShadow  = '0 2px 20px rgba(0,0,0,0.4)';
+            } else {
+                navbar.style.background = '#101f34';
+                navbar.style.boxShadow  = 'none';
+            }
+        });
+
+        const hamburger  = document.getElementById('hamburger');
+        const mobileMenu = document.getElementById('mobile-menu');
+        const lines      = hamburger.querySelectorAll('.hamburger-line');
+        hamburger.addEventListener('click', () => {
+            const isOpen = !mobileMenu.classList.contains('hidden');
+            mobileMenu.classList.toggle('hidden', isOpen);
+            hamburger.setAttribute('aria-expanded', String(!isOpen));
+            if (!isOpen) {
+                lines[0].style.transform = 'translateY(8px) rotate(45deg)';
+                lines[1].style.opacity   = '0';
+                lines[2].style.transform = 'translateY(-8px) rotate(-45deg)';
+            } else {
+                lines[0].style.transform = '';
+                lines[1].style.opacity   = '';
+                lines[2].style.transform = '';
+            }
+        });
+
+        const currentPath = window.location.pathname;
+        document.querySelectorAll('.nav-link').forEach(link => {
+            if (link.getAttribute('href') === currentPath) link.classList.add('nav-link-active');
+        });
+
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('opacity-100', 'translate-y-0');
+                    entry.target.classList.remove('opacity-0', 'translate-y-6');
+                    observer.unobserve(entry.target);
+                }
+            });
+        }, { threshold: 0.12 });
+        document.querySelectorAll('[data-animate]').forEach(el => {
+            el.classList.add('opacity-0', 'translate-y-6', 'transition-all', 'duration-700');
+            observer.observe(el);
+        });
+    </script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (document.getElementById("tsparticles") && typeof tsParticles !== 'undefined') {
+                tsParticles.load("tsparticles", {
+                    fullScreen: { enable: false },
+                    particles: {
+                        number: { value: 80, density: { enable: true, value_area: 800 } },
+                        color: { value: "#fcd34d" },
+                        shape: { type: "circle" },
+                        opacity: { value: 0.5, random: false },
+                        size: { value: 3, random: true },
+                        links: { enable: true, distance: 150, color: "#9eb6d8", opacity: 0.4, width: 1 },
+                        move: { enable: true, speed: 2, direction: "none", random: false, straight: false, out_mode: "out", bounce: false }
+                    },
+                    interactivity: {
+                        detectsOn: "window",
+                        events: {
+                            onHover: { enable: true, mode: "repulse" },
+                            onClick: { enable: true, mode: "push" },
+                            resize: true
+                        },
+                        modes: {
+                            repulse: { distance: 120, duration: 0.4 },
+                            push: { quantity: 4 }
+                        }
+                    },
+                    retina_detect: true
+                });
+            }
+        });
+    </script>
+
+    {% block extra_js %}{% endblock %}
+
+</body>
+</html>
