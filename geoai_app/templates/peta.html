@@ -182,13 +182,17 @@ input[type="checkbox"] { accent-color:#1e3a5f; cursor:pointer; }
             </div>
 
             <!-- Theme toggle + reset row -->
-            <div class="flex items-center gap-2 mt-2.5">
+            <div class="flex items-center flex-wrap gap-2 mt-2.5">
                 <button id="theme-toggle">
                     <svg id="theme-icon-sun" width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="5"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
                     <svg id="theme-icon-moon" width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" class="hidden"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
                     <span id="theme-label">Mode Gelap</span>
                 </button>
                 <button id="btn-reset" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors" style="border-color:var(--sb-border);color:var(--sb-text2);background:var(--toggle-bg);" onmouseenter="this.style.background='var(--sb-hover)'" onmouseleave="this.style.background='var(--toggle-bg)'">Reset Filter</button>
+                <button id="btn-heatmap" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors flex items-center gap-1" style="border-color:var(--sb-border);color:var(--sb-text2);background:var(--toggle-bg);" title="Tampilkan / sembunyikan heatmap kerusakan">
+                    <svg width="11" height="11" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.879 16.121A3 3 0 1012.015 11L11 14H9c0 .768.293 1.536.879 2.121z"/></svg>
+                    Heatmap
+                </button>
             </div>
         </div>
 
@@ -342,6 +346,7 @@ input[type="checkbox"] { accent-color:#1e3a5f; cursor:pointer; }
 {% block extra_js %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 
 <script>
 /* ── Theme persistence ── */
@@ -683,5 +688,47 @@ btnLokasi.addEventListener('click',()=>{
 });
 
 document.addEventListener('DOMContentLoaded',()=>{ fetchLaporan(); setInterval(()=>fetchLaporan(true),REFRESH_MS); });
+
+/* ── Heatmap ── */
+let heatLayer = null;
+let heatmapActive = false;
+
+async function fetchHeatmap() {
+    try {
+        const res = await fetch('/api/peta/heatmap/');
+        const json = await res.json();
+        if (!json.sukses || !json.data.length) return;
+        if (heatLayer) map.removeLayer(heatLayer);
+        heatLayer = L.heatLayer(json.data, {
+            radius: 25,
+            blur: 20,
+            maxZoom: 17,
+            gradient: { 0.2: '#1e3a5f', 0.6: '#f59e0b', 1.0: '#ef4444' },
+        });
+        if (heatmapActive) heatLayer.addTo(map);
+    } catch(e) { console.error('[heatmap] fetch error:', e); }
+}
+
+function toggleHeatmap() {
+    heatmapActive = !heatmapActive;
+    const btn = document.getElementById('btn-heatmap');
+    if (heatmapActive) {
+        map.removeLayer(clusterGroup);
+        if (!heatLayer) { fetchHeatmap(); }
+        else heatLayer.addTo(map);
+        btn.style.background = '#1e3a5f';
+        btn.style.color = '#ffffff';
+        btn.style.borderColor = '#1e3a5f';
+    } else {
+        if (heatLayer) map.removeLayer(heatLayer);
+        map.addLayer(clusterGroup);
+        btn.style.background = 'var(--toggle-bg)';
+        btn.style.color = 'var(--sb-text2)';
+        btn.style.borderColor = 'var(--sb-border)';
+    }
+}
+
+document.getElementById('btn-heatmap').addEventListener('click', toggleHeatmap);
+fetchHeatmap(); // preload data
 </script>
 {% endblock %}

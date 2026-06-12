@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from django.conf import settings
 from django.core.paginator import Paginator
 from django.db.models import Count, Max
-from django.db.models.functions import TruncMonth
+
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -749,7 +749,79 @@ def deteksi_realtime(request):
 
 
 # =============================================================================
-# 11. GET /api/admin/prioritas/ — Top-N laporan terurut skor SAW
+# 11. GET /api/peta/heatmap/ — Data heatmap publik
+# =============================================================================
+@csrf_exempt
+@require_http_methods(['GET'])
+def peta_heatmap(request):
+    try:
+        laporan = LaporanJalan.objects.filter(
+            parent__isnull=True,
+        ).exclude(status=StatusLaporan.SELESAI).values('latitude', 'longitude', 'skor_prioritas')
+
+        points = []
+        for l in laporan:
+            intensitas = round(float(l['skor_prioritas']) / 100, 4) if l['skor_prioritas'] else 0.3
+            intensitas = max(0.1, min(1.0, intensitas))
+            points.append([float(l['latitude']), float(l['longitude']), intensitas])
+
+        return JsonResponse({'sukses': True, 'data': points, 'jumlah': len(points)})
+    except Exception as exc:
+        logger.error(f'[peta_heatmap] Error: {exc}', exc_info=True)
+        return _json_error('Terjadi kesalahan saat mengambil data heatmap.', status=500)
+
+
+# =============================================================================
+# 12. GET /api/admin/tren/ — Laporan per bulan 12 bulan terakhir
+# =============================================================================
+@csrf_exempt
+@require_http_methods(['GET'])
+@_require_admin
+def admin_tren(request):
+    try:
+        batas = timezone.now() - timezone.timedelta(days=365)
+        now = timezone.now()
+
+        # Group dalam Python untuk menghindari kebutuhan MySQL timezone tables
+        dates = LaporanJalan.objects.filter(
+            created_at__gte=batas, created_at__isnull=False
+        ).values_list('created_at', flat=True)
+
+        bulan_db: dict[str, int] = {}
+        for dt in dates:
+            if dt:
+                key = dt.strftime('%Y-%m')
+                bulan_db[key] = bulan_db.get(key, 0) + 1
+        labels, data_values = [], []
+
+        cur = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        months = []
+        for _ in range(12):
+            months.append(cur)
+            m = cur.month - 1 or 12
+            y = cur.year - (1 if cur.month == 1 else 0)
+            cur = cur.replace(year=y, month=m, day=1)
+        months.reverse()
+
+        NAMA_BULAN = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
+        for m in months:
+            key = m.strftime('%Y-%m')
+            labels.append(f"{NAMA_BULAN[m.month-1]} {m.year}")
+            data_values.append(bulan_db.get(key, 0))
+
+        return JsonResponse({
+            'sukses': True,
+            'labels': labels,
+            'data': data_values,
+            'total': sum(data_values),
+        })
+    except Exception as exc:
+        logger.error(f'[admin_tren] Error: {exc}', exc_info=True)
+        return _json_error('Terjadi kesalahan saat mengambil data tren.', status=500)
+
+
+# =============================================================================
+# 13. GET /api/admin/prioritas/ — Top-N laporan terurut skor SAW
 # =============================================================================
 @csrf_exempt
 @require_http_methods(['GET'])

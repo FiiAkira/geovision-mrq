@@ -67,4 +67,10 @@ urlpatterns = [
 
     # GET /api/admin/prioritas/?n=10 → top-N laporan terurut skor SAW (admin)
     path('admin/prioritas/', views.admin_prioritas, name='admin-prioritas'),
+
+    # GET /api/peta/heatmap/ → data heatmap publik [[lat, lng, intensitas]]
+    path('peta/heatmap/', views.peta_heatmap, name='peta-heatmap'),
+
+    # GET /api/admin/tren/ → laporan per bulan 12 bulan terakhir (admin)
+    path('admin/tren/', views.admin_tren, name='admin-tren'),
 ]

@@ -513,6 +513,18 @@
             </div>
         </div>
 
+        <!-- Tren 12 bulan -->
+        <div class="chart-card">
+            <div class="flex items-center justify-between mb-5">
+                <div>
+                    <h3 class="font-semibold text-sm" style="color:var(--text-h);">Tren Laporan 12 Bulan Terakhir</h3>
+                    <p class="text-xs mt-0.5" style="color:var(--text-s);">Jumlah laporan masuk per bulan</p>
+                </div>
+                <span id="tren-total-badge" class="text-xs font-bold px-2.5 py-1 rounded-full" style="background:#e8eef6;color:#1e3a5f;">Total: —</span>
+            </div>
+            <canvas id="chart-tren" height="90"></canvas>
+        </div>
+
         <!-- Table -->
         <div class="tbl-card">
             <div class="px-5 py-4" style="border-bottom:1px solid var(--tbl-bdr);">
@@ -785,7 +797,7 @@ function getCookie(name) {
 // ── Data & State ──
 let semuaLaporan=[], dataFiltered=[], currentPage=1;
 const PER_PAGE=10;
-let chartBar=null, chartDoughnut=null, modalMap=null, modalMarker=null, modalLaporanId=null;
+let chartBar=null, chartDoughnut=null, chartTren=null, modalMap=null, modalMarker=null, modalLaporanId=null;
 
 const LABEL_JENIS     = {LUBANG:'Lubang',RETAK:'Retak',DEGRADASI:'Degradasi'};
 const LABEL_KEPARAHAN = {RINGAN:'Ringan',SEDANG:'Sedang',BERAT:'Berat'};
@@ -909,6 +921,52 @@ function renderCharts() {
             <span class="text-xs font-bold" style="color:var(--legend-val);">${vals[i]}</span>
         </div>
     `).join('');
+}
+
+// ── Tren Chart ──
+async function fetchTren() {
+    try {
+        const res = await fetch('/api/admin/tren/');
+        const json = await res.json();
+        if (!json.sukses) return;
+
+        document.getElementById('tren-total-badge').textContent = `Total: ${json.total}`;
+
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const gridColor  = isDark ? 'rgba(255,255,255,0.06)' : '#f1f5f9';
+        const tickColor  = isDark ? 'rgba(255,255,255,0.35)' : '#94a3b8';
+
+        const ctx = document.getElementById('chart-tren').getContext('2d');
+        if (chartTren) chartTren.destroy();
+        chartTren = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: json.labels,
+                datasets: [{
+                    label: 'Laporan',
+                    data: json.data,
+                    borderColor: '#1e3a5f',
+                    backgroundColor: 'rgba(30,58,95,0.10)',
+                    borderWidth: 2,
+                    pointRadius: 4,
+                    pointBackgroundColor: '#1e3a5f',
+                    pointBorderColor: '#ffffff',
+                    pointBorderWidth: 2,
+                    tension: 0.35,
+                    fill: true,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, ticks: { precision: 0, color: tickColor, font: { size: 11 } }, grid: { color: gridColor }, border: { display: false } },
+                    x: { ticks: { color: tickColor, font: { size: 11 } }, grid: { display: false }, border: { display: false } },
+                },
+            },
+        });
+    } catch(e) { console.error('[tren] fetch error:', e); }
 }
 
 // ── Filter & Table ──
@@ -1205,8 +1263,10 @@ async function fetchPrioritas() {
 document.addEventListener('DOMContentLoaded',()=>{
     fetchData();
     fetchPrioritas();
+    fetchTren();
     setInterval(fetchData,120000);
     setInterval(fetchPrioritas, 300000);
+    setInterval(fetchTren, 600000);
 });
 </script>
 {% endblock %}
