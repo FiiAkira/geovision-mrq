@@ -749,6 +749,63 @@ def deteksi_realtime(request):
 
 
 # =============================================================================
+# 11. GET /api/admin/prioritas/ — Top-N laporan terurut skor SAW
+# =============================================================================
+@csrf_exempt
+@require_http_methods(['GET'])
+@_require_admin
+def admin_prioritas(request):
+    try:
+        n = max(1, min(50, int(request.GET.get('n', 10))))
+
+        aktif = list(
+            LaporanJalan.objects.filter(
+                parent__isnull=True,
+            ).exclude(status=StatusLaporan.SELESAI)
+        )
+        if not aktif:
+            return JsonResponse({'sukses': True, 'data': []})
+
+        max_report = max(l.report_count for l in aktif)
+        max_umur = max(max(0, (timezone.now() - l.created_at).days) for l in aktif) or 1
+
+        to_update = []
+        for lap in aktif:
+            lap.skor_prioritas = _hitung_skor_prioritas(lap, max_report, max_umur)
+            to_update.append(lap)
+
+        LaporanJalan.objects.bulk_update(to_update, ['skor_prioritas'])
+
+        top = sorted(aktif, key=lambda l: l.skor_prioritas, reverse=True)[:n]
+        return JsonResponse({
+            'sukses': True,
+            'data': [
+                {
+                    'id': l.id,
+                    'kode_tracking': l.kode_tracking,
+                    'jenis_kerusakan': l.jenis_kerusakan,
+                    'jenis_kerusakan_label': l.get_jenis_kerusakan_display(),
+                    'tingkat_keparahan': l.tingkat_keparahan,
+                    'tingkat_keparahan_label': l.get_tingkat_keparahan_display(),
+                    'alamat': l.alamat,
+                    'kelas_jalan': l.kelas_jalan,
+                    'report_count': l.report_count,
+                    'skor_prioritas': l.skor_prioritas,
+                    'latitude': float(l.latitude),
+                    'longitude': float(l.longitude),
+                    'status': l.status,
+                    'status_label': l.get_status_display(),
+                    'created_at': l.created_at.isoformat(),
+                }
+                for l in top
+            ],
+        })
+    except Exception as exc:
+        logger.error(f'[admin_prioritas] Error: {exc}', exc_info=True)
+        return _json_error('Terjadi kesalahan saat menghitung prioritas.', status=500)
+
+
+# =============================================================================
 # 11. GET /api/laporan/cek-status/ — Cek status publik via kode tracking
 # =============================================================================
 @csrf_exempt

@@ -64,4 +64,7 @@ urlpatterns = [
 
     # GET /api/laporan/cek-status/?kode=GVM-... → cek status publik
     path('laporan/cek-status/', views.cek_status_laporan, name='cek-status'),
+
+    # GET /api/admin/prioritas/?n=10 → top-N laporan terurut skor SAW (admin)
+    path('admin/prioritas/', views.admin_prioritas, name='admin-prioritas'),
 ]
