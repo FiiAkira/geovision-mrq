@@ -176,6 +176,15 @@ class LaporanJalan(models.Model):
         verbose_name=_('Skor Prioritas')
     )
 
+    # Bounding box hasil deteksi YOLOv8 (disimpan untuk keperluan ekspor dataset)
+    # Format: [{"class_id": 0, "x1": 0.2, "y1": 0.3, "x2": 0.6, "y2": 0.8, "confidence": 0.87}, ...]
+    deteksi_boxes = models.JSONField(
+        null=True,
+        blank=True,
+        verbose_name=_('Bounding Box Deteksi'),
+        help_text=_('Koordinat bbox ternormalisasi dari YOLOv8, disimpan untuk ekspor dataset retraining')
+    )
+
     # Validasi hasil AI oleh admin
     validasi_ai = models.CharField(
         max_length=10,

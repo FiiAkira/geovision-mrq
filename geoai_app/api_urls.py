@@ -82,4 +82,7 @@ urlpatterns = [
 
     # DELETE /api/laporan/<id>/hapus/ → hapus laporan (admin)
     path('laporan/<int:laporan_id>/hapus/', views.laporan_hapus, name='laporan-hapus'),
+
+    # GET /api/admin/export-dataset/ → unduh ZIP dataset YOLOv8 dari validasi admin
+    path('admin/export-dataset/', views.admin_export_dataset, name='admin-export-dataset'),
 ]

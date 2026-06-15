@@ -11,6 +11,8 @@ import math
 import os
 import pathlib
 import secrets
+import shutil
+import zipfile
 from decimal import Decimal, InvalidOperation
 from functools import wraps
 
@@ -472,6 +474,19 @@ def laporan_buat(request):
                     hasil_ai['tingkat_keparahan'] = _map_confidence_to_keparahan(conf)
                     hasil_ai['confidence']        = round(conf, 4)
 
+                    # Simpan koordinat bbox ternormalisasi untuk ekspor dataset retraining
+                    laporan.deteksi_boxes = [
+                        {
+                            'class_id':   int(b.cls[0].item()),
+                            'x1':         round(b.xyxyn[0][0].item(), 6),
+                            'y1':         round(b.xyxyn[0][1].item(), 6),
+                            'x2':         round(b.xyxyn[0][2].item(), 6),
+                            'y2':         round(b.xyxyn[0][3].item(), 6),
+                            'confidence': round(b.conf[0].item(), 4),
+                        }
+                        for b in valid_boxes
+                    ]
+
                     # Gambar hanya best_box — pakai laporan.id sebagai nama file agar path tetap pendek
                     saved_file = _gambar_bounding_box(foto_abs_path, [best_box], model.names, output_stem=str(laporan.id))
                     rel_path = saved_file.relative_to(settings.MEDIA_ROOT).as_posix()
@@ -495,7 +510,7 @@ def laporan_buat(request):
         # Update laporan DB
         laporan.jenis_kerusakan   = hasil_ai.get('jenis_kerusakan')
         laporan.tingkat_keparahan = hasil_ai.get('tingkat_keparahan')
-        laporan.save(update_fields=['jenis_kerusakan', 'tingkat_keparahan', 'foto_hasil_deteksi', 'updated_at'])
+        laporan.save(update_fields=['jenis_kerusakan', 'tingkat_keparahan', 'foto_hasil_deteksi', 'deteksi_boxes', 'updated_at'])
 
         # Deteksi duplikat geospasial (hanya jika AI berhasil mendeteksi jenis)
         is_duplikat = False
@@ -986,3 +1001,109 @@ def cek_status_laporan(request):
         'laporan': _laporan_to_dict(laporan, request),
         'riwayat_status': riwayat,
     })
+
+
+# =============================================================================
+# 16. GET /api/admin/export-dataset/ — Ekspor dataset YOLOv8 (admin)
+# =============================================================================
+
+# Pemetaan jenis kerusakan → class_id YOLOv8
+_EXPORT_KELAS_MAP = {
+    JenisKerusakan.RETAK:    0,
+    JenisKerusakan.LUBANG:   1,
+    JenisKerusakan.DEGRADASI: 2,
+}
+_EXPORT_NAMA_KELAS = ['retak', 'lubang', 'degradasi']
+
+
+@csrf_exempt
+@require_http_methods(['GET'])
+@_require_admin
+def admin_export_dataset(request):
+    """
+    GET /api/admin/export-dataset/
+    Mengekspor laporan tervalidasi (BENAR atau KOREKSI) ke format dataset YOLOv8
+    dan mengembalikan file ZIP untuk diunduh admin.
+    """
+    try:
+        qs = LaporanJalan.objects.filter(
+            validasi_ai__in=[ValidasiAI.BENAR, ValidasiAI.KOREKSI]
+        ).exclude(foto='').order_by('id')
+
+        if not qs.exists():
+            return _json_error('Tidak ada laporan tervalidasi untuk diekspor.', status=404)
+
+        # Buffer ZIP in-memory
+        zip_buffer = io.BytesIO()
+
+        with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
+            # data.yaml
+            yaml_content = (
+                f'path: ./\n'
+                f'train: images\n'
+                f'val: images\n'
+                f'\n'
+                f'nc: {len(_EXPORT_NAMA_KELAS)}\n'
+                f'names: {_EXPORT_NAMA_KELAS}\n'
+            )
+            zf.writestr('dataset_yolo/data.yaml', yaml_content)
+
+            sukses = 0
+            for laporan in qs:
+                # Tentukan label yang benar
+                if laporan.validasi_ai == ValidasiAI.KOREKSI:
+                    jenis_label = laporan.jenis_koreksi
+                else:
+                    jenis_label = laporan.jenis_kerusakan
+
+                if not jenis_label or jenis_label not in _EXPORT_KELAS_MAP:
+                    continue
+
+                class_id = _EXPORT_KELAS_MAP[jenis_label]
+
+                # Salin foto ke ZIP
+                try:
+                    foto_path = pathlib.Path(settings.MEDIA_ROOT) / laporan.foto.name
+                    if not foto_path.exists():
+                        continue
+                    ekstensi = foto_path.suffix.lower() or '.jpg'
+                    nama_gambar = f'{laporan.id}{ekstensi}'
+                    with open(foto_path, 'rb') as f:
+                        zf.writestr(f'dataset_yolo/images/{nama_gambar}', f.read())
+                except Exception as e:
+                    logger.warning(f'[export_dataset] Skip foto laporan #{laporan.id}: {e}')
+                    continue
+
+                # Buat file label .txt
+                baris_label = []
+                if laporan.deteksi_boxes:
+                    for box in laporan.deteksi_boxes:
+                        x1, y1, x2, y2 = box['x1'], box['y1'], box['x2'], box['y2']
+                        x_center = (x1 + x2) / 2
+                        y_center = (y1 + y2) / 2
+                        width    = x2 - x1
+                        height   = y2 - y1
+                        baris_label.append(
+                            f'{class_id} {x_center:.6f} {y_center:.6f} {width:.6f} {height:.6f}'
+                        )
+                else:
+                    # Fallback: full-image box (laporan lama tanpa bbox tersimpan)
+                    baris_label.append(f'{class_id} 0.500000 0.500000 1.000000 1.000000')
+
+                zf.writestr(f'dataset_yolo/labels/{laporan.id}.txt', '\n'.join(baris_label))
+                sukses += 1
+
+        if sukses == 0:
+            return _json_error('Tidak ada laporan yang dapat diekspor (foto tidak ditemukan atau label kosong).', status=404)
+
+        zip_buffer.seek(0)
+
+        from django.http import HttpResponse
+        response = HttpResponse(zip_buffer.read(), content_type='application/zip')
+        response['Content-Disposition'] = f'attachment; filename="dataset_yolo_{timezone.now().strftime("%Y%m%d_%H%M%S")}.zip"'
+        logger.info(f'[export_dataset] {sukses} sampel diekspor oleh {request.user.username}')
+        return response
+
+    except Exception as exc:
+        logger.error(f'[export_dataset] Error: {exc}', exc_info=True)
+        return _json_error('Terjadi kesalahan saat membuat dataset.', status=500)
