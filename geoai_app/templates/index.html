@@ -399,23 +399,89 @@
                         Dokumentasi proses pengumpulan data, pelatihan model AI YOLOv8, hingga perancangan arsitektur website interaktif ini.
                     </p>
                 </div>
-                <a href="https://www.youtube.com/watch?v=H_RrvEUSK9w" target="_blank" rel="noopener"
-                   class="group relative block rounded-2xl overflow-hidden shadow-lift aspect-video border border-slate-200 bg-black">
+                <button onclick="bukaVideoModal()" type="button"
+                   class="group relative block w-full rounded-2xl overflow-hidden shadow-lift aspect-video border border-slate-200 bg-black cursor-pointer">
                     <img src="https://img.youtube.com/vi/H_RrvEUSK9w/maxresdefault.jpg"
-                         alt="GeoVision Merauke — Tonton di YouTube"
-                         class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 opacity-90 group-hover:opacity-70">
-                    <!-- Play button -->
+                         alt="GeoVision Merauke — Tonton Video"
+                         class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 opacity-90 group-hover:opacity-60">
                     <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none">
                         <div class="w-16 h-16 rounded-full bg-red-600 flex items-center justify-center shadow-xl transition-transform duration-200 group-hover:scale-110" style="box-shadow:0 0 0 6px rgba(220,38,38,0.25);">
                             <svg class="w-7 h-7 text-white ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                         </div>
-                        <span class="text-white text-xs font-semibold tracking-wide bg-black/50 px-3 py-1 rounded-full backdrop-blur-sm">Tonton di YouTube</span>
+                        <span class="text-white text-xs font-semibold tracking-wide bg-black/50 px-3 py-1 rounded-full backdrop-blur-sm">Putar Video</span>
                     </div>
-                </a>
+                </button>
             </div>
         </div>
     </div>
 </section>
+
+<!-- ════ VIDEO MODAL ════ -->
+<div id="video-modal" class="hidden fixed inset-0 z-[9999] flex items-center justify-center p-4"
+     onclick="tutupVideoModal(event)">
+    <!-- Backdrop -->
+    <div id="video-backdrop" class="absolute inset-0 bg-black/80 backdrop-blur-sm transition-opacity duration-300 opacity-0"></div>
+    <!-- Box -->
+    <div id="video-box" class="relative z-10 w-full max-w-4xl transition-all duration-300 opacity-0 scale-95">
+        <!-- Close button -->
+        <button onclick="tutupVideoModal()" type="button"
+                class="absolute -top-10 right-0 text-white/70 hover:text-white flex items-center gap-1.5 text-sm font-medium transition-colors">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            Tutup
+        </button>
+        <!-- Iframe container -->
+        <div class="rounded-2xl overflow-hidden shadow-2xl aspect-video bg-black">
+            <iframe id="video-iframe" class="w-full h-full" src="" title="GeoVision Merauke"
+                    frameborder="0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    referrerpolicy="strict-origin-when-cross-origin"
+                    allowfullscreen></iframe>
+        </div>
+    </div>
+</div>
+
+<script>
+const _YT_SRC = 'https://www.youtube.com/embed/H_RrvEUSK9w?si=S2vwH1utJRJ2pbOK&autoplay=1&rel=0';
+
+function bukaVideoModal() {
+    const modal    = document.getElementById('video-modal');
+    const backdrop = document.getElementById('video-backdrop');
+    const box      = document.getElementById('video-box');
+    const iframe   = document.getElementById('video-iframe');
+
+    iframe.src = _YT_SRC;
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+
+    requestAnimationFrame(() => {
+        backdrop.style.opacity = '1';
+        box.style.opacity      = '1';
+        box.style.transform    = 'scale(1)';
+    });
+}
+
+function tutupVideoModal(e) {
+    if (e && e.target !== document.getElementById('video-modal') && e.target !== document.getElementById('video-backdrop')) return;
+    const modal    = document.getElementById('video-modal');
+    const backdrop = document.getElementById('video-backdrop');
+    const box      = document.getElementById('video-box');
+    const iframe   = document.getElementById('video-iframe');
+
+    backdrop.style.opacity = '0';
+    box.style.opacity      = '0';
+    box.style.transform    = 'scale(0.95)';
+
+    setTimeout(() => {
+        modal.classList.add('hidden');
+        iframe.src = '';
+        document.body.style.overflow = '';
+    }, 280);
+}
+
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !document.getElementById('video-modal').classList.contains('hidden')) tutupVideoModal();
+});
+</script>
 
 
 <!-- ════ CTA ════ -->
