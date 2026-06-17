@@ -400,10 +400,22 @@
                     </p>
                 </div>
                 <button onclick="bukaVideoModal()" type="button"
-                   class="group relative block w-full rounded-2xl overflow-hidden shadow-lift aspect-video border border-slate-200 bg-black cursor-pointer">
-                    <img src="https://img.youtube.com/vi/H_RrvEUSK9w/maxresdefault.jpg"
+                   class="group relative block w-full rounded-2xl overflow-hidden shadow-lift aspect-video border border-slate-200 cursor-pointer"
+                   style="background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 50%,#0f172a 100%);">
+                    <!-- Thumbnail YouTube -->
+                    <img id="yt-thumb"
+                         src="https://img.youtube.com/vi/H_RrvEUSK9w/hqdefault.jpg"
                          alt="GeoVision Merauke — Tonton Video"
-                         class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 opacity-90 group-hover:opacity-60">
+                         class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 opacity-90 group-hover:opacity-60"
+                         onerror="this.style.display='none';document.getElementById('yt-thumb-fallback').style.display='flex';">
+                    <!-- Fallback visual jika thumbnail gagal load -->
+                    <div id="yt-thumb-fallback" class="absolute inset-0 hidden items-center justify-center flex-col gap-2" style="display:none;">
+                        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" class="opacity-20"><path d="M15 10l4.553-2.277A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h10a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <p class="text-white/30 text-xs font-medium tracking-wide">GeoVision Merauke</p>
+                    </div>
+                    <!-- Overlay gradien bawah -->
+                    <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(to top,rgba(0,0,0,0.5) 0%,transparent 50%);"></div>
+                    <!-- Play button -->
                     <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none">
                         <div class="w-16 h-16 rounded-full bg-red-600 flex items-center justify-center shadow-xl transition-transform duration-200 group-hover:scale-110" style="box-shadow:0 0 0 6px rgba(220,38,38,0.25);">
                             <svg class="w-7 h-7 text-white ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
