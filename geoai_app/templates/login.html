@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Login Admin — GeoVision Merauke{% endblock %}
+
+{% block extra_css %}
+<style>
+    body { background:#080f1c !important; }
+    main { min-height:100vh; padding-top:0 !important; }
+
+    .login-bg {
+        min-height:100vh; display:flex; align-items:center; justify-content:center;
+        padding:24px; position:relative; overflow:hidden;
+        background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(30,58,95,0.4) 0%, transparent 70%),
+                    radial-gradient(ellipse 60% 40% at 100% 100%, rgba(245,158,11,0.06) 0%, transparent 60%),
+                    #080f1c;
+    }
+    .grid-bg {
+        position:absolute; inset:0; pointer-events:none;
+        background-image: linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+                          linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+        background-size:60px 60px;
+    }
+
+    .login-card {
+        position:relative; width:100%; max-width:400px;
+        background:rgba(255,255,255,0.04);
+        border:1px solid rgba(255,255,255,0.09);
+        border-radius:24px; padding:40px 36px;
+        backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
+        box-shadow:0 32px 80px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.05);
+        animation:slideUp 0.5s cubic-bezier(0.16,1,0.3,1) forwards;
+    }
+    @keyframes slideUp { from{opacity:0;transform:translateY(24px)} to{opacity:1;transform:translateY(0)} }
+
+    .input-field {
+        width:100%; padding:11px 14px 11px 42px;
+        background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1);
+        border-radius:12px; color:white; font-size:14px;
+        transition:border-color 0.2s, background 0.2s;
+        outline:none;
+    }
+    .input-field:focus { border-color:rgba(245,158,11,0.6); background:rgba(255,255,255,0.08); }
+    .input-field::placeholder { color:rgba(255,255,255,0.25); }
+
+    .btn-login {
+        width:100%; padding:14px; border-radius:14px; border:none;
+        background:linear-gradient(135deg,#f59e0b 0%,#d97706 100%);
+        color:#0f172a; font-weight:700; font-size:14px; cursor:pointer;
+        transition:all 0.2s; display:flex; align-items:center; justify-content:center; gap:8px;
+    }
+    .btn-login:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 8px 28px rgba(245,158,11,0.4); }
+    .btn-login:disabled { opacity:0.55; cursor:not-allowed; }
+
+    @keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="login-bg">
+    <div class="grid-bg"></div>
+
+    <!-- Glow accents -->
+    <div style="position:absolute;top:20%;left:50%;transform:translateX(-50%);width:700px;height:400px;background:radial-gradient(ellipse,rgba(245,158,11,0.07) 0%,transparent 70%);pointer-events:none;"></div>
+
+    <div class="login-card">
+        <!-- Logo -->
+        <div class="text-center mb-8">
+            <div class="w-16 h-16 mx-auto mb-5 flex items-center justify-center">
+                <img src="{% static 'Icon_Geovision.svg' %}" alt="GeoVision Logo" class="w-16 h-16 object-contain">
+            </div>
+            <h1 class="font-display text-2xl font-bold text-white">GeoVision Merauke</h1>
+            <p class="text-sm mt-1.5" style="color:rgba(255,255,255,0.35);">Panel Administrasi Sistem</p>
+        </div>
+
+        <!-- Error alert -->
+        <div id="login-error" class="hidden mb-5 px-4 py-3 rounded-xl flex items-center gap-3 text-sm" style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.25);color:#fca5a5;">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" class="flex-shrink-0"><circle cx="12" cy="12" r="10"/><path stroke-linecap="round" d="M12 8v4m0 4h.01"/></svg>
+            <span id="login-error-text">Username atau password salah.</span>
+        </div>
+
+        <div class="space-y-4">
+            <!-- Username -->
+            <div>
+                <label class="block text-xs font-semibold mb-2 tracking-widest uppercase" style="color:rgba(255,255,255,0.4);">Username</label>
+                <div class="relative">
+                    <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style="color:rgba(255,255,255,0.25);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                    <input type="text" id="username" placeholder="Masukkan username" class="input-field" autocomplete="username" autofocus>
+                </div>
+            </div>
+
+            <!-- Password -->
+            <div>
+                <label class="block text-xs font-semibold mb-2 tracking-widest uppercase" style="color:rgba(255,255,255,0.4);">Password</label>
+                <div class="relative">
+                    <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style="color:rgba(255,255,255,0.25);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                    <input type="password" id="password" placeholder="••••••••" class="input-field" autocomplete="current-password">
+                    <button id="toggle-pw" type="button" class="absolute right-3 top-1/2 -translate-y-1/2 transition-colors" style="color:rgba(255,255,255,0.25);" onmouseenter="this.style.color='rgba(255,255,255,0.6)'" onmouseleave="this.style.color='rgba(255,255,255,0.25)'">
+                        <svg id="eye-icon" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="pt-2">
+                <button id="btn-login" class="btn-login">
+                    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/></svg>
+                    Masuk ke Dashboard
+                </button>
+            </div>
+        </div>
+
+        <div class="mt-8 pt-6 border-t flex items-center justify-between" style="border-color:rgba(255,255,255,0.07);">
+            <p class="text-xs" style="color:rgba(255,255,255,0.2);">GeoVision © 2026</p>
+            <a href="{% url 'index' %}" class="text-xs font-medium transition-colors" style="color:rgba(255,255,255,0.3);" onmouseenter="this.style.color='#f59e0b'" onmouseleave="this.style.color='rgba(255,255,255,0.3)'">← Kembali ke Beranda</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.getElementById('toggle-pw').addEventListener('click', () => {
+        const pw = document.getElementById('password');
+        const isText = pw.type === 'text';
+        pw.type = isText ? 'password' : 'text';
+        document.getElementById('eye-icon').innerHTML = isText
+            ? `<path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>`
+            : `<path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>`;
+    });
+
+    ['username','password'].forEach(id => {
+        document.getElementById(id).addEventListener('keydown', e => { if (e.key==='Enter') doLogin(); });
+    });
+    document.getElementById('btn-login').addEventListener('click', doLogin);
+
+    async function doLogin() {
+        const username = document.getElementById('username').value.trim();
+        const password = document.getElementById('password').value;
+        const errEl    = document.getElementById('login-error');
+        const errText  = document.getElementById('login-error-text');
+        const btn      = document.getElementById('btn-login');
+
+        if (!username || !password) {
+            errText.textContent = 'Username dan password wajib diisi.';
+            errEl.classList.remove('hidden'); return;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.5" style="animation:spin 0.8s linear infinite"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg> Memverifikasi…`;
+
+        try {
+            const res  = await fetch('/api/admin/login/', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({username,password}) });
+            const data = await res.json();
+            if (res.ok && data.sukses) {
+                sessionStorage.setItem('admin_token',    data.token||'authenticated');
+                sessionStorage.setItem('admin_username', data.username||username);
+                sessionStorage.setItem('admin_nama',     data.nama||username);
+                window.location.href = '{% url "admin_dashboard" %}';
+            } else {
+                errText.textContent = data.pesan||'Username atau password salah.';
+                errEl.classList.remove('hidden');
+                btn.disabled = false;
+                btn.innerHTML = `<svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/></svg> Masuk ke Dashboard`;
+            }
+        } catch(err) {
+            errText.textContent = 'Koneksi server gagal. Coba lagi.';
+            errEl.classList.remove('hidden');
+            btn.disabled = false;
+            btn.innerHTML = 'Masuk ke Dashboard';
+        }
+    }
+
+    const s=document.createElement('style'); s.textContent='@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}'; document.head.appendChild(s);
+</script>
+{% endblock %}

@@ -62,7 +62,7 @@ _WARNA_BOX = {
 }
 
 # Deteksi duplikat geospasial
-_RADIUS_DUPLIKAT_M = 30
+_RADIUS_DUPLIKAT_M = 10
 
 # SAW scoring — bobot per komponen
 _BOBOT_KEPARAHAN = 0.40
@@ -553,6 +553,8 @@ def laporan_buat(request):
             'cek_status_url': f'/cek-status/?kode={laporan_dict["kode_tracking"]}',
             'is_duplikat': is_duplikat,
             'parent_id': parent_laporan.id if parent_laporan else None,
+            'parent_lat': float(parent_laporan.latitude) if parent_laporan else None,
+            'parent_lon': float(parent_laporan.longitude) if parent_laporan else None,
         }, status=201)
 
     except Exception as exc:

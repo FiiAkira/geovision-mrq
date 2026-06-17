@@ -78,6 +78,75 @@
     /* ── Toast ── */
     #custom-toast { position:fixed; top:20px; left:50%; transform:translateX(-50%) translateY(-120%); opacity:0; z-index:9999; transition:all 0.35s cubic-bezier(0.68,-0.55,0.265,1.55); pointer-events:none; }
     #custom-toast.show { transform:translateX(-50%) translateY(0); opacity:1; }
+
+    /* ── Screen Share Beta Panel ── */
+    #ss-panel { transition: none; }
+    #ss-preview {
+        position: relative;
+        aspect-ratio: 16/9;
+        background: rgba(0,0,0,0.45);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+    }
+    #ss-video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+    #ss-canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+
+    /* ── Fullscreen: panel mengisi seluruh layar ── */
+    #ss-panel:fullscreen,
+    #ss-panel:-webkit-full-screen,
+    #ss-panel:-moz-full-screen {
+        display: flex;
+        flex-direction: column;
+        background: #000;
+        border-radius: 0 !important;
+        border: none !important;
+    }
+    #ss-panel:fullscreen #ss-preview,
+    #ss-panel:-webkit-full-screen #ss-preview,
+    #ss-panel:-moz-full-screen #ss-preview {
+        flex: 1;
+        aspect-ratio: unset;
+        width: 100%;
+        height: 100%;
+    }
+    /* Tombol fullscreen floating (pojok kanan bawah preview) */
+    #ss-fs-btn {
+        position: absolute;
+        bottom: 10px;
+        right: 10px;
+        z-index: 20;
+        width: 32px; height: 32px;
+        border-radius: 8px;
+        border: none;
+        cursor: pointer;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(0,0,0,0.45);
+        backdrop-filter: blur(6px);
+        color: rgba(255,255,255,0.75);
+        transition: background 0.15s, color 0.15s;
+    }
+    #ss-fs-btn:hover { background: rgba(245,158,11,0.3); color: #f59e0b; }
+    /* Kontrol overlay dalam fullscreen (supaya tombol Mulai/Stop tetap kelihatan) */
+    #ss-fs-controls {
+        display: none;
+        position: absolute;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 20;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 16px;
+        border-radius: 14px;
+        background: rgba(0,0,0,0.55);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255,255,255,0.1);
+    }
+    #ss-panel:fullscreen #ss-fs-controls,
+    #ss-panel:-webkit-full-screen #ss-fs-controls,
+    #ss-panel:-moz-full-screen #ss-fs-controls { display: flex; }
 </style>
 {% endblock %}
 
@@ -100,6 +169,110 @@
         </span>
         <h1 class="font-display text-3xl sm:text-4xl font-bold mb-3" style="color:#0f172a;">Laporkan Kerusakan Jalan</h1>
         <p class="text-slate-500 text-sm max-w-sm mx-auto">Bantu tim kami memantau kondisi jalan. Foto Anda akan dianalisis otomatis oleh AI YOLOv8.</p>
+    </div>
+
+    <!-- ── Screen Share Beta Panel (keselip) ── -->
+    <div class="mb-6">
+        <button onclick="ssTogglePanel()" class="w-full flex items-center justify-between px-4 py-3 rounded-2xl transition-all" style="background:linear-gradient(135deg,#080f1c 0%,#152843 100%);border:1px solid rgba(245,158,11,0.2);">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0" style="background:rgba(255, 255, 255, 0.15);">
+                    <svg class="w-4 h-4" style="color:#f59e0b;" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2"/>
+                    </svg>
+                </div>
+                <div class="text-left">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-bold text-white">Screen Share Detection</span>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full" style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#f87171;font-size:10px;font-weight:800;letter-spacing:.05em;">
+                            <span class="w-1 h-1 rounded-full bg-red-400 animate-pulse"></span>
+                            BETA
+                        </span>
+                    </div>
+                    <p class="text-xs mt-0.5" style="color:rgba(255, 255, 255, 0.522);">Scan layar langsung · tidak menyimpan laporan</p>
+                </div>
+            </div>
+            <svg id="ss-chevron" class="w-4 h-4 flex-shrink-0 transition-transform duration-200" style="color:rgba(255,255,255,0.35);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+            </svg>
+        </button>
+
+        <!-- Expandable panel -->
+        <div id="ss-panel" class="hidden mt-2 rounded-2xl overflow-hidden" style="border:1px solid rgba(255,255,255,0.07);background:linear-gradient(145deg,#080f1c 0%,#0f1e35 100%);">
+
+            <!-- Preview area -->
+            <div id="ss-preview">
+                <!-- Idle state -->
+                <div id="ss-idle" class="text-center select-none z-10 px-4">
+                    <div class="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-3" style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.2);">
+                        <svg class="w-7 h-7" style="color:#f59e0b;" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2"/>
+                        </svg>
+                    </div>
+                    <p class="text-white/55 text-xs font-medium">Belum ada sesi aktif</p>
+                    <p class="text-white/25 text-[11px] mt-1">Klik "Mulai" untuk memulai scan layar</p>
+                </div>
+
+                <!-- Active: video + canvas -->
+                <video id="ss-video" autoplay muted playsinline class="hidden"></video>
+                <canvas id="ss-canvas" class="hidden"></canvas>
+
+                <!-- Scanning badge (top-left) -->
+                <div id="ss-scanning-badge" class="hidden absolute top-2 left-2 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold" style="background:rgba(245,158,11,0.18);border:1px solid rgba(245,158,11,0.3);color:#fbbf24;backdrop-filter:blur(6px);">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                    AI Scanning...
+                </div>
+
+                <!-- Detection badge (top-right) -->
+                <div id="ss-detection-badge" class="hidden absolute top-2 right-2 flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold text-white" style="background:rgba(239,68,68,0.88);backdrop-filter:blur(6px);">
+                    <svg class="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
+                    <span id="ss-badge-text">Terdeteksi</span>
+                </div>
+
+                <!-- Tombol fullscreen (pojok kanan bawah) -->
+                <button id="ss-fs-btn" onclick="ssFsToggle()" title="Layar Penuh">
+                    <svg id="ss-fs-icon-expand" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2M16 4h2a2 2 0 012 2v2M16 20h2a2 2 0 002-2v-2"/>
+                    </svg>
+                    <svg id="ss-fs-icon-shrink" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" class="hidden">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 3v3a2 2 0 01-2 2H3m18 0h-3a2 2 0 01-2-2V3m0 18v-3a2 2 0 012-2h3M3 16h3a2 2 0 012 2v3"/>
+                    </svg>
+                </button>
+
+                <!-- Overlay kontrol saat fullscreen (tengah bawah) -->
+                <div id="ss-fs-controls">
+                    <span id="ss-fs-status" class="text-xs text-white/50">AI sedang memindai...</span>
+                    <button id="ss-fs-start-btn" onclick="ssStart()" class="flex items-center gap-1.5 px-4 py-1.5 rounded-xl font-bold text-xs" style="background:#f59e0b;color:#0f172a;">
+                        <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
+                        Mulai
+                    </button>
+                    <button id="ss-fs-stop-btn" onclick="ssStop()" class="hidden flex items-center gap-1.5 px-4 py-1.5 rounded-xl font-bold text-xs" style="background:rgba(239,68,68,0.2);color:#ef4444;border:1px solid rgba(239,68,68,0.4);">
+                        <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M2 10a8 8 0 1116 0 8 8 0 01-16 0zm5-2.25A.75.75 0 017.75 7h4.5a.75.75 0 01.75.75v4.5a.75.75 0 01-.75.75h-4.5a.75.75 0 01-.75-.75v-4.5z" clip-rule="evenodd"/></svg>
+                        Stop
+                    </button>
+                    <button onclick="ssFsToggle()" class="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold" style="background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.6);">
+                        <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 3v3a2 2 0 01-2 2H3m18 0h-3a2 2 0 01-2-2V3m0 18v-3a2 2 0 012-2h3M3 16h3a2 2 0 012 2v3"/>
+                        </svg>
+                        Keluar
+                    </button>
+                </div>
+            </div>
+
+            <!-- Control bar -->
+            <div class="px-4 py-3 flex items-center justify-between gap-3" style="border-top:1px solid rgba(255,255,255,0.06);">
+                <p id="ss-status-text" class="text-xs truncate" style="color:rgba(255,255,255,0.4);">Siap memulai</p>
+                <div class="flex gap-2 flex-shrink-0">
+                    <button id="ss-start-btn" onclick="ssStart()" class="flex items-center gap-1.5 px-4 py-2 rounded-xl font-bold text-xs transition-all hover:-translate-y-0.5" style="background:#f59e0b;color:#0f172a;">
+                        <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
+                        Mulai
+                    </button>
+                    <button id="ss-stop-btn" onclick="ssStop()" class="hidden flex items-center gap-1.5 px-4 py-2 rounded-xl font-bold text-xs transition-all hover:-translate-y-0.5" style="background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);">
+                        <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M2 10a8 8 0 1116 0 8 8 0 01-16 0zm5-2.25A.75.75 0 017.75 7h4.5a.75.75 0 01.75.75v4.5a.75.75 0 01-.75.75h-4.5a.75.75 0 01-.75-.75v-4.5z" clip-rule="evenodd"/></svg>
+                        Stop
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Step indicator -->
@@ -250,8 +423,22 @@
                 <textarea id="input-alamat" rows="2" placeholder="Contoh: Jl. Mandala, dekat pertigaan..." class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 resize-none focus:outline-none focus:border-slate-400"></textarea>
             </div>
             <div class="mb-6">
-                <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Nama Pelapor</label>
-                <input type="text" id="input-nama" placeholder="Nama Anda (bisa anonim)" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-slate-400">
+                <div class="flex items-center justify-between mb-1.5">
+                    <label class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Nama Pelapor</label>
+                    <label class="flex items-center gap-1.5 cursor-pointer select-none group">
+                        <input type="checkbox" id="cb-anonim" onchange="toggleAnonim(this)" class="w-3.5 h-3.5 rounded cursor-pointer" style="accent-color:#1e3a5f;">
+                        <span class="text-xs text-slate-400 group-hover:text-slate-600 transition-colors">Upload sebagai anonim</span>
+                    </label>
+                </div>
+                <div class="relative">
+                    <input type="text" id="input-nama" placeholder="Nama Anda" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-slate-400 transition-all duration-200">
+                    <div id="anonim-badge" class="hidden absolute inset-y-0 left-3 flex items-center pointer-events-none">
+                        <span class="flex items-center gap-1.5 text-sm text-slate-400">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                            Anonim
+                        </span>
+                    </div>
+                </div>
             </div>
 
             <div class="flex gap-3">
@@ -317,6 +504,22 @@
                         Cek Status Laporan →
                     </a>
                 </div>
+
+                <!-- Notifikasi Duplikat (tersembunyi secara default) -->
+                <div id="duplikat-notice" class="hidden rounded-xl p-4 text-left" style="background:linear-gradient(135deg,#fffbeb,#fef3c7);border:1px solid #fcd34d;">
+                    <div class="flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5" style="background:rgba(245,158,11,0.15);">
+                            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#d97706" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <p class="text-xs font-bold mb-1" style="color:#92400e;">Titik Sudah Dilaporkan Sebelumnya</p>
+                            <p class="text-xs" style="color:#78350f;">Lokasi ini sudah pernah dilaporkan oleh warga lain. Laporan Anda <strong>berhasil tercatat</strong> dan menambah jumlah pelapor pada titik yang sama — ini membantu meningkatkan prioritas penanganan.</p>
+                            <p class="text-xs mt-1.5" style="color:#92400e;">Titik ini muncul di peta sebagai <strong>laporan induk</strong> dengan badge jumlah pelapor. Anda tetap bisa memantau via kode tracking di atas.</p>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <h3 class="font-bold text-sm mb-3 text-center" style="color:#1e3a5f;">Hasil Deteksi AI (YOLOv8)</h3>
@@ -336,7 +539,7 @@
             </div>
 
             <div class="flex gap-3">
-                <a href="{% url 'peta' %}" class="flex-1 text-center px-6 py-3 rounded-xl font-bold text-sm text-white transition-all hover:-translate-y-0.5" style="background:#1e3a5f;box-shadow:0 4px 16px rgba(30,58,95,0.2);">Lihat di Peta</a>
+                <a id="btn-lihat-peta" href="{% url 'peta' %}" class="flex-1 text-center px-6 py-3 rounded-xl font-bold text-sm text-white transition-all hover:-translate-y-0.5" style="background:#1e3a5f;box-shadow:0 4px 16px rgba(30,58,95,0.2);">Lihat di Peta</a>
                 <button onclick="resetForm()" class="flex-1 px-6 py-3 rounded-xl font-semibold text-sm border border-slate-200 hover:bg-slate-50 transition-colors text-slate-600">Laporan Baru</button>
             </div>
         </div>
@@ -376,6 +579,27 @@ function showToast(msg) {
     document.getElementById('toast-message').textContent=msg;
     toast.classList.add('show');
     setTimeout(()=>toast.classList.remove('show'),3000);
+}
+
+function toggleAnonim(cb) {
+    const input = document.getElementById('input-nama');
+    const badge = document.getElementById('anonim-badge');
+    if (cb.checked) {
+        input.dataset.prev = input.value;
+        input.value       = '';
+        input.placeholder = '';
+        input.disabled    = true;
+        input.classList.add('bg-slate-50', 'text-slate-300');
+        input.classList.remove('focus:border-slate-400');
+        badge.classList.remove('hidden');
+    } else {
+        input.value       = input.dataset.prev || '';
+        input.placeholder = 'Nama Anda';
+        input.disabled    = false;
+        input.classList.remove('bg-slate-50', 'text-slate-300');
+        input.classList.add('focus:border-slate-400');
+        badge.classList.add('hidden');
+    }
 }
 
 function goToStep(n) {
@@ -651,6 +875,22 @@ document.getElementById('btn-kirim').addEventListener('click',async()=>{
         if (kode) {
             document.getElementById('link-cek-status').href = '/cek-status/?kode=' + encodeURIComponent(kode);
         }
+
+        // Tampilkan notifikasi duplikat & arahkan tombol Lihat di Peta ke marker parent
+        const duplikatNotice = document.getElementById('duplikat-notice');
+        const btnLihatPeta   = document.getElementById('btn-lihat-peta');
+        if (data.is_duplikat && data.parent_id) {
+            duplikatNotice.classList.remove('hidden');
+            // Arahkan ke parent marker agar langsung muncul di peta
+            const petaUrl = `/peta/?lat=${data.parent_lat}&lon=${data.parent_lon}&id=${data.parent_id}`;
+            if (btnLihatPeta) btnLihatPeta.href = petaUrl;
+        } else {
+            duplikatNotice.classList.add('hidden');
+            // Laporan baru biasa — zoom ke koordinat laporan sendiri
+            const petaUrl = `/peta/?lat=${data.laporan.latitude}&lon=${data.laporan.longitude}&id=${data.laporan.id}`;
+            if (btnLihatPeta) btnLihatPeta.href = petaUrl;
+        }
+
         aiLoading.classList.remove('show');goToStep(4);
     }catch(err){
         aiLoading.classList.remove('show');
@@ -847,5 +1087,251 @@ const _origCapture     = window.capturePhoto;
 window.capturePhoto    = function() { stopDeteksiAI(); _origCapture && _origCapture(); };
 const _origRetake      = window.retakePhoto;
 window.retakePhoto     = function() { _origRetake && _origRetake(); };
+
+/* ══════════════════════════════════════════════════════════
+   SCREEN SHARE DETECTION (Beta)
+   Dual-loop seperti kamera: API loop 150ms + rAF 60fps draw
+   ══════════════════════════════════════════════════════════ */
+(function () {
+    const WARNA      = { RETAK: '#f59e0b', LUBANG: '#ef4444', DEGRADASI: '#94a3b8' };
+    const LABEL      = { RETAK: 'Retak',   LUBANG: 'Lubang',  DEGRADASI: 'Degradasi' };
+    const PERSIST_MS = 1200;  /* ms kotak tetap tampil setelah frame kosong */
+    const SEND_W     = 320;   /* lebar frame yang dikirim ke server (kecil = cepat) */
+
+    let _stream      = null;
+    let _apiTimer    = null;
+    let _animFrame   = null;
+    let _open        = false;
+    let _requesting  = false;
+    let _lastBoxes   = [];
+    let _ctx         = null;
+
+    /* ── toggle panel expand/collapse ── */
+    window.ssTogglePanel = function () {
+        _open = !_open;
+        document.getElementById('ss-panel').classList.toggle('hidden', !_open);
+        document.getElementById('ss-chevron').style.transform = _open ? 'rotate(180deg)' : '';
+        if (!_open && _stream) window.ssStop();
+    };
+
+    /* ── mulai screen share ── */
+    window.ssStart = async function () {
+        if (!navigator.mediaDevices?.getDisplayMedia) {
+            alert('Browser Anda tidak mendukung Screen Share. Gunakan Chrome atau Edge terbaru.');
+            return;
+        }
+        try {
+            _stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        } catch (e) { return; }
+
+        const video  = document.getElementById('ss-video');
+        const canvas = document.getElementById('ss-canvas');
+        _ctx = canvas.getContext('2d');
+
+        video.srcObject = _stream;
+        _stream.getVideoTracks()[0].addEventListener('ended', window.ssStop);
+
+        /* Tampilkan UI aktif */
+        document.getElementById('ss-idle').classList.add('hidden');
+        video.classList.remove('hidden');
+        canvas.classList.remove('hidden');
+        document.getElementById('ss-start-btn').classList.add('hidden');
+        document.getElementById('ss-stop-btn').classList.remove('hidden');
+        document.getElementById('ss-fs-start-btn').classList.add('hidden');
+        document.getElementById('ss-fs-stop-btn').classList.remove('hidden');
+        document.getElementById('ss-scanning-badge').classList.remove('hidden');
+        document.getElementById('ss-status-text').textContent = 'AI sedang memindai...';
+        document.getElementById('ss-fs-status').textContent  = 'AI sedang memindai...';
+
+        video.addEventListener('loadedmetadata', () => {
+            _lastBoxes  = [];
+            _requesting = false;
+            _ssApiLoop();   /* loop kirim frame ke server */
+            _ssDrawLoop();  /* loop gambar box 60fps */
+        }, { once: true });
+    };
+
+    /* ── stop screen share ── */
+    window.ssStop = function () {
+        if (_stream)    { _stream.getTracks().forEach(t => t.stop()); _stream = null; }
+        if (_apiTimer)  { clearTimeout(_apiTimer);          _apiTimer  = null; }
+        if (_animFrame) { cancelAnimationFrame(_animFrame); _animFrame = null; }
+        _lastBoxes  = [];
+        _requesting = false;
+
+        const canvas = document.getElementById('ss-canvas');
+        if (_ctx) _ctx.clearRect(0, 0, canvas.width, canvas.height);
+        document.getElementById('ss-video').srcObject = null;
+
+        /* Kembalikan ke idle */
+        document.getElementById('ss-idle').classList.remove('hidden');
+        document.getElementById('ss-video').classList.add('hidden');
+        canvas.classList.add('hidden');
+        document.getElementById('ss-start-btn').classList.remove('hidden');
+        document.getElementById('ss-stop-btn').classList.add('hidden');
+        document.getElementById('ss-fs-start-btn').classList.remove('hidden');
+        document.getElementById('ss-fs-stop-btn').classList.add('hidden');
+        document.getElementById('ss-scanning-badge').classList.add('hidden');
+        document.getElementById('ss-detection-badge').classList.add('hidden');
+        document.getElementById('ss-status-text').textContent = 'Siap memulai';
+        document.getElementById('ss-fs-status').textContent  = 'Siap memulai';
+    };
+
+    /* ── toggle fullscreen ── */
+    window.ssFsToggle = function () {
+        const panel = document.getElementById('ss-panel');
+        const isFs  = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement);
+
+        if (!isFs) {
+            const req = panel.requestFullscreen || panel.webkitRequestFullscreen || panel.mozRequestFullScreen;
+            if (req) req.call(panel).catch(() => {});
+        } else {
+            const ex = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen;
+            if (ex) ex.call(document);
+        }
+    };
+
+    /* Sinkronisasi ikon fullscreen saat state berubah */
+    document.addEventListener('fullscreenchange',     _onFsChange);
+    document.addEventListener('webkitfullscreenchange', _onFsChange);
+    document.addEventListener('mozfullscreenchange',  _onFsChange);
+
+    function _onFsChange() {
+        const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement);
+        document.getElementById('ss-fs-icon-expand').classList.toggle('hidden', isFs);
+        document.getElementById('ss-fs-icon-shrink').classList.toggle('hidden', !isFs);
+    }
+
+    /* ── API loop: kirim frame ke server, perbarui _lastBoxes ── */
+    async function _ssApiLoop() {
+        if (!_stream) return;
+
+        if (!_requesting) {
+            const video = document.getElementById('ss-video');
+            if (video && video.videoWidth) {
+                /* Kirim frame kecil (320×N) supaya server cepat respons */
+                const sendH = Math.round(SEND_W * video.videoHeight / video.videoWidth);
+                const tmp   = document.createElement('canvas');
+                tmp.width   = SEND_W;
+                tmp.height  = sendH;
+                tmp.getContext('2d').drawImage(video, 0, 0, SEND_W, sendH);
+
+                _requesting = true;
+                fetch('/api/deteksi-realtime/', {
+                    method:  'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body:    JSON.stringify({ image: tmp.toDataURL('image/jpeg', 0.6) }),
+                })
+                .then(r => r.json())
+                .then(result => {
+                    if (!_stream) return;
+                    const now      = Date.now();
+                    const newBoxes = result.boxes || [];
+                    if (newBoxes.length > 0) {
+                        /* Deteksi baru — perbarui timestamp */
+                        _lastBoxes = newBoxes.map(b => ({ ...b, _ts: now }));
+                    } else {
+                        /* Tidak ada — buang yang sudah kedaluwarsa */
+                        _lastBoxes = _lastBoxes.filter(b => now - (b._ts || 0) <= PERSIST_MS);
+                    }
+                    _updateStatus(_lastBoxes);
+                })
+                .catch(() => {})
+                .finally(() => { _requesting = false; });
+            }
+        }
+
+        /* Jeda 150ms — sama seperti kamera, cukup responsif */
+        if (_stream) _apiTimer = setTimeout(_ssApiLoop, 150);
+    }
+
+    /* ── Draw loop: gambar ulang kotak 60fps via requestAnimationFrame ── */
+    function _ssDrawLoop() {
+        if (!_stream) return;
+
+        const video  = document.getElementById('ss-video');
+        const canvas = document.getElementById('ss-canvas');
+        if (!canvas || !_ctx) { _animFrame = requestAnimationFrame(_ssDrawLoop); return; }
+
+        /* Sync ukuran canvas dengan area preview */
+        const area = document.getElementById('ss-preview');
+        const cw   = area.clientWidth, ch = area.clientHeight;
+        if (canvas.width !== cw || canvas.height !== ch) {
+            canvas.width  = cw;
+            canvas.height = ch;
+        }
+
+        _ctx.clearRect(0, 0, cw, ch);
+        if (_lastBoxes.length > 0 && video.videoWidth) _ssDrawBoxes(cw, ch, video);
+
+        _animFrame = requestAnimationFrame(_ssDrawLoop);
+    }
+
+    /* ── Gambar bounding box dengan koreksi letterbox ── */
+    function _ssDrawBoxes(cw, ch, video) {
+        /* Hitung offset letterbox: video content di-contain dalam canvas */
+        const vw    = video.videoWidth, vh = video.videoHeight;
+        const scale = Math.min(cw / vw, ch / vh);
+        const dw    = vw * scale, dh = vh * scale;
+        const dx    = (cw - dw) / 2, dy = (ch - dh) / 2;
+
+        _lastBoxes.forEach(b => {
+            const x1 = dx + b.x1 * dw, y1 = dy + b.y1 * dh;
+            const x2 = dx + b.x2 * dw, y2 = dy + b.y2 * dh;
+            const w  = x2 - x1, h = y2 - y1;
+            const color = WARNA[b.jenis] || '#ef4444';
+            const lbl   = `${LABEL[b.jenis] || b.jenis} ${Math.round(b.confidence * 100)}%`;
+
+            /* Fill semi-transparan */
+            _ctx.fillStyle = color + '28';
+            _ctx.fillRect(x1, y1, w, h);
+
+            /* Border kotak */
+            _ctx.strokeStyle = color;
+            _ctx.lineWidth   = 2.5;
+            _ctx.strokeRect(x1, y1, w, h);
+
+            /* Sudut tebal (corner accents) — sama seperti kamera */
+            const cs = Math.min(14, w * 0.22, h * 0.22);
+            _ctx.lineWidth = 3.5;
+            [[x1,y1,1,1],[x2,y1,-1,1],[x1,y2,1,-1],[x2,y2,-1,-1]].forEach(([cx,cy,ddx,ddy]) => {
+                _ctx.beginPath();
+                _ctx.moveTo(cx + ddx * cs, cy);
+                _ctx.lineTo(cx, cy);
+                _ctx.lineTo(cx, cy + ddy * cs);
+                _ctx.stroke();
+            });
+
+            /* Label */
+            _ctx.font = 'bold 11px "Plus Jakarta Sans", system-ui, sans-serif';
+            const tw = _ctx.measureText(lbl).width + 14;
+            const lh = 20;
+            const ly = y1 >= lh + 4 ? y1 - lh - 2 : y1 + 2;
+            _ctx.fillStyle = color;
+            _ctx.beginPath();
+            _ctx.roundRect ? _ctx.roundRect(x1, ly, tw, lh, 3) : _ctx.rect(x1, ly, tw, lh);
+            _ctx.fill();
+            _ctx.fillStyle = 'white';
+            _ctx.fillText(lbl, x1 + 7, ly + 13.5);
+        });
+    }
+
+    /* ── Update badge & status text ── */
+    function _updateStatus(boxes) {
+        const txt   = document.getElementById('ss-status-text');
+        const badge = document.getElementById('ss-detection-badge');
+        const blbl  = document.getElementById('ss-badge-text');
+        if (boxes.length === 0) {
+            txt.textContent = 'Tidak terdeteksi';
+            badge.classList.add('hidden');
+        } else {
+            const counts = {};
+            boxes.forEach(b => { counts[b.jenis] = (counts[b.jenis] || 0) + 1; });
+            txt.textContent  = '⚠ ' + Object.entries(counts).map(([j, c]) => `${c} ${LABEL[j]||j}`).join(', ');
+            blbl.textContent = `${boxes.length} objek`;
+            badge.classList.remove('hidden');
+        }
+    }
+})();
 </script>
 {% endblock %}

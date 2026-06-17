@@ -461,15 +461,22 @@ document.getElementById('btn-reset').addEventListener('click', () => {
 });
 
 /* ── Markers ── */
-function buatIkon(jenis) {
+function buatIkon(jenis, isDuplikat=false) {
     const warna = WARNA[jenis] || WARNA.DEFAULT;
+    if (isDuplikat) {
+        // Ikon lebih kecil + transparan untuk laporan duplikat
+        return L.divIcon({
+            html:`<div title="Laporan duplikat" style="width:18px;height:18px;border-radius:50%;background:${warna};border:2px solid white;opacity:0.65;box-shadow:0 2px 6px rgba(0,0,0,0.2);"></div>`,
+            className:'', iconSize:[18,18], iconAnchor:[9,9], popupAnchor:[0,-12],
+        });
+    }
     return L.divIcon({
         html:`<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${warna};border:3px solid white;box-shadow:0 3px 10px rgba(0,0,0,0.25);display:flex;align-items:center;justify-content:center;"><span style="transform:rotate(45deg);font-size:11px;line-height:1;">${jenis==='LUBANG'?'⚠':jenis==='RETAK'?'⚡':'↓'}</span></div>`,
         className:'', iconSize:[30,40], iconAnchor:[15,40], popupAnchor:[0,-42],
     });
 }
 
-function buatPopup(laporan) {
+function buatPopup(laporan, isDuplikat=false) {
     const warna = WARNA[laporan.jenis_kerusakan] || WARNA.DEFAULT;
     const tgl   = new Date(laporan.created_at).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
     const fotoSrc = laporan.foto_hasil_url || laporan.foto_url;
@@ -485,8 +492,15 @@ function buatPopup(laporan) {
            </div>`
         : `<div style="width:100%;height:70px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;"><span style="color:#cbd5e1;font-size:11px;">Tidak ada foto</span></div>`;
     const statusStyle = laporan.status==='MENUNGGU'?'background:#f1f5f9;color:#475569;':laporan.status==='DIVERIFIKASI'?'background:#dbeafe;color:#1e40af;':laporan.status==='DALAM_PERBAIKAN'?'background:#fef3c7;color:#92400e;':'background:#dcfce7;color:#166534;';
+    const duplikatBanner = isDuplikat
+        ? `<div style="background:#fef9c3;border-bottom:1px solid #fde68a;padding:5px 12px;display:flex;align-items:center;gap:5px;">
+               <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="#b45309" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+               <span style="font-size:10px;font-weight:600;color:#b45309;">Laporan serupa (duplikat)</span>
+           </div>`
+        : '';
 
     return `<div style="min-width:220px;max-width:260px;font-family:'Plus Jakarta Sans',sans-serif;">
+        ${duplikatBanner}
         <div style="overflow:hidden;">${foto}</div>
         <div style="padding:12px;">
             <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">
@@ -634,8 +648,9 @@ function renderData(data) {
     data.forEach(laporan => {
         const lat=parseFloat(laporan.latitude),lon=parseFloat(laporan.longitude);
         if (isNaN(lat)||isNaN(lon)) return;
-        const marker=L.marker([lat,lon],{icon:buatIkon(laporan.jenis_kerusakan)});
-        marker.bindPopup(buatPopup(laporan),{maxWidth:280});
+        const isDuplikat = laporan.parent_id !== null && laporan.parent_id !== undefined;
+        const marker=L.marker([lat,lon],{icon:buatIkon(laporan.jenis_kerusakan, isDuplikat)});
+        marker.bindPopup(buatPopup(laporan, isDuplikat),{maxWidth:280});
         clusterGroup.addLayer(marker);
         markerMap[laporan.id]=marker;
     });
@@ -651,9 +666,10 @@ async function fetchLaporan(isRefresh=false) {
     const loadingOverlay=document.getElementById('map-loading'),listLoading=document.getElementById('list-loading');
     if (!isRefresh) { loadingOverlay.style.display='flex'; listLoading.classList.remove('hidden'); }
     try {
+        // Ambil semua laporan (induk + duplikat) agar pelapor bisa melihat submisinya
         let allData=[],page=1,totalHalaman=1;
         do {
-            const res=await fetch(`/api/laporan/?per_page=200&page=${page}&hanya_induk=true`);
+            const res=await fetch(`/api/laporan/?per_page=200&page=${page}`);
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const json=await res.json();
             allData=allData.concat(json.data||[]);
@@ -687,7 +703,19 @@ btnLokasi.addEventListener('click',()=>{
     );
 });
 
-document.addEventListener('DOMContentLoaded',()=>{ fetchLaporan(); setInterval(()=>fetchLaporan(true),REFRESH_MS); });
+function cekUrlParam() {
+    const p = new URLSearchParams(window.location.search);
+    const id  = parseInt(p.get('id'));
+    const lat = parseFloat(p.get('lat'));
+    const lon = parseFloat(p.get('lon'));
+    if (id && markerMap[id]) {
+        setTimeout(() => zoomKeMarker(id), 300);
+    } else if (!isNaN(lat) && !isNaN(lon)) {
+        setTimeout(() => map.setView([lat, lon], 17), 300);
+    }
+}
+
+document.addEventListener('DOMContentLoaded',()=>{ fetchLaporan().then(cekUrlParam); setInterval(()=>fetchLaporan(true),REFRESH_MS); });
 
 /* ── Heatmap ── */
 let heatLayer = null;
