@@ -10,122 +10,135 @@
 <style>
     html, body { max-width:100%; overflow-x:hidden; scrollbar-width:none; -ms-overflow-style:none; }
     html::-webkit-scrollbar, body::-webkit-scrollbar { display:none; }
-    body { background:#f8fafc !important; }
+    body { background:#080f1c !important; }
     #mini-map { z-index:1; }
-    .leaflet-popup-content-wrapper {
-        border-radius: 14px !important;
-        padding: 0 !important;
-        box-shadow: 0 8px 32px rgba(0,0,0,0.18) !important;
-        border: 1px solid rgba(30,58,95,0.10) !important;
-        overflow: hidden;
-    }
-    .leaflet-popup-content { margin: 0 !important; }
-    .leaflet-popup-close-button {
-        top: 8px !important;
-        right: 8px !important;
-        width: 20px !important;
-        height: 20px !important;
-        border-radius: 50% !important;
-        background: rgba(30,58,95,0.08) !important;
-        color: #64748b !important;
-        font-size: 14px !important;
-        line-height: 20px !important;
-        text-align: center !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-    }
-    .leaflet-popup-close-button:hover { background: rgba(239,68,68,0.12) !important; color: #ef4444 !important; }
-    .geo-popup { font-family: 'Inter', sans-serif; min-width: 180px; }
-    .geo-popup-header { padding: 12px 36px 8px 14px; border-bottom: 1px solid #f1f5f9; }
-    .geo-popup-jenis { font-size: 13px; font-weight: 700; color: #1e3a5f; }
-    .geo-popup-status { font-size: 10px; color: #94a3b8; margin-top: 2px; letter-spacing: 0.04em; text-transform: uppercase; }
-    .geo-popup-link {
-        display: flex; align-items: center; justify-content: center; gap: 6px;
-        padding: 9px 14px; font-size: 11px; font-weight: 600;
-        color: #1e3a5f; text-decoration: none;
-        background: #f8fafc; transition: background 0.15s;
-    }
-    .geo-popup-link:hover { background: #e8eef6; color: #1e3a5f; }
-    .geo-popup-link svg { flex-shrink: 0; }
 
-    /* Hero gradient */
+    /* ── Leaflet popup ── */
+    .leaflet-popup-content-wrapper {
+        border-radius:14px!important; padding:0!important;
+        box-shadow:0 8px 32px rgba(0,0,0,0.18)!important;
+        border:1px solid rgba(30,58,95,0.10)!important; overflow:hidden;
+    }
+    .leaflet-popup-content { margin:0!important; }
+    .leaflet-popup-close-button {
+        top:8px!important; right:8px!important; width:20px!important; height:20px!important;
+        border-radius:50%!important; background:rgba(30,58,95,0.08)!important;
+        color:#64748b!important; font-size:14px!important; line-height:20px!important;
+        text-align:center!important; display:flex!important; align-items:center!important; justify-content:center!important;
+    }
+    .leaflet-popup-close-button:hover { background:rgba(239,68,68,0.12)!important; color:#ef4444!important; }
+    .geo-popup { font-family:'Inter',sans-serif; min-width:180px; }
+    .geo-popup-header { padding:12px 36px 8px 14px; border-bottom:1px solid #f1f5f9; }
+    .geo-popup-jenis { font-size:13px; font-weight:700; color:#1e3a5f; }
+    .geo-popup-status { font-size:10px; color:#94a3b8; margin-top:2px; letter-spacing:.04em; text-transform:uppercase; }
+    .geo-popup-link {
+        display:flex; align-items:center; justify-content:center; gap:6px;
+        padding:9px 14px; font-size:11px; font-weight:600;
+        color:#1e3a5f; text-decoration:none; background:#f8fafc; transition:background 0.15s;
+    }
+    .geo-popup-link:hover { background:#e8eef6; }
+    .geo-popup-link svg { flex-shrink:0; }
+
+    /* ── Hero ── */
     .hero-section {
-        background: linear-gradient(135deg, #080f1c 0%, #0f1e35 55%, #152843 100%);
-        position: relative; overflow: hidden;
+        background:linear-gradient(135deg,#080f1c 0%,#0f1e35 55%,#152843 100%);
+        position:relative; overflow:hidden;
     }
     .hero-grid-overlay {
-        position: absolute; inset: 0; opacity: 0.04; pointer-events: none;
-        background-image: linear-gradient(rgba(255,255,255,0.5) 1px, transparent 1px),
-                          linear-gradient(90deg, rgba(255,255,255,0.5) 1px, transparent 1px);
-        background-size: 60px 60px;
+        position:absolute; inset:0; opacity:.04; pointer-events:none;
+        background-image:linear-gradient(rgba(255,255,255,.5) 1px,transparent 1px),
+                         linear-gradient(90deg,rgba(255,255,255,.5) 1px,transparent 1px);
+        background-size:60px 60px;
     }
-    .hero-glow-1 { position:absolute; top:-10%; right:-5%; width:500px; height:500px; background:radial-gradient(circle, rgba(245,158,11,0.12) 0%, transparent 70%); pointer-events:none; }
-    .hero-glow-2 { position:absolute; bottom:-15%; left:-10%; width:400px; height:400px; background:radial-gradient(circle, rgba(59,130,246,0.10) 0%, transparent 70%); pointer-events:none; }
+    .hero-glow-1 { position:absolute;top:-10%;right:-5%;width:500px;height:500px;background:radial-gradient(circle,rgba(245,158,11,.12) 0%,transparent 70%);pointer-events:none; }
+    .hero-glow-2 { position:absolute;bottom:-15%;left:-10%;width:400px;height:400px;background:radial-gradient(circle,rgba(59,130,246,.10) 0%,transparent 70%);pointer-events:none; }
 
-    /* Stat badge */
-    .stat-pill { display:inline-flex; align-items:center; gap:6px; padding:4px 14px; border-radius:99px; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.1); }
-
-    /* Section card */
-    .section-chip { display:inline-block; padding:3px 12px; border-radius:99px; background:rgba(245,158,11,0.12); color:#f59e0b; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
-
-    /* KPI card */
-    .kpi-card {
-        background: white; border-radius: 20px;
-        border: 1px solid #e8eef6;
-        padding: 28px 24px;
-        transition: transform 0.25s, box-shadow 0.25s;
-        position: relative; overflow: hidden;
-    }
-    .kpi-card::before {
-        content:''; position:absolute; top:0; left:0; right:0; height:3px;
-        border-radius:20px 20px 0 0;
-    }
-    .kpi-card.kpi-navy::before  { background:#1e3a5f; }
-    .kpi-card.kpi-red::before   { background:#ef4444; }
-    .kpi-card.kpi-amber::before { background:#f59e0b; }
-    .kpi-card.kpi-slate::before { background:#94a3b8; }
-    .kpi-card:hover { transform: translateY(-4px); box-shadow: 0 16px 48px rgba(30,58,95,0.12); }
-
-    /* How-it-works */
-    .step-card {
-        background: white; border-radius: 24px; padding: 36px 32px;
-        border: 1px solid #e8eef6;
-        transition: all 0.3s;
-        position: relative; overflow: hidden;
-    }
-    .step-card:hover { transform: translateY(-6px); box-shadow: 0 20px 60px rgba(30,58,95,0.12); }
-    .step-card.step-featured {
-        background: linear-gradient(145deg, #1e3a5f 0%, #172d4a 100%);
-        border-color: #1e3a5f;
-        margin-top: -16px;
+    /* ── Global section bg pattern ── */
+    .section-dark { background:#080f1c; position:relative; }
+    .section-dark-alt { background:#070d18; position:relative; }
+    .section-pattern::before {
+        content:''; position:absolute; inset:0; pointer-events:none;
+        background-image:linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px),
+                         linear-gradient(90deg,rgba(255,255,255,.02) 1px,transparent 1px);
+        background-size:50px 50px;
     }
 
-    /* CTA */
-    .cta-section {
-        background: linear-gradient(135deg, #080f1c 0%, #0f1e35 100%);
-        position: relative; overflow: hidden;
-    }
-    .cta-section::before {
-        content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-        background-image: linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
-                          linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
-        background-size: 40px 40px;
+    /* ── Chip / badge ── */
+    .section-chip {
+        display:inline-block; padding:3px 12px; border-radius:99px;
+        background:rgba(245,158,11,.12); color:#f59e0b;
+        font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+        border:1px solid rgba(245,158,11,.2);
     }
 
-    /* Map section */
-    .map-wrapper {
-        background: #e8eef6; border-radius: 24px; padding: 8px;
-        box-shadow: inset 0 2px 8px rgba(30,58,95,0.08);
+    /* ── Glass card ── */
+    .glass-card {
+        background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);
+        border-radius:20px; transition:all .25s;
+    }
+    .glass-card:hover { background:rgba(255,255,255,.07); transform:translateY(-4px); box-shadow:0 20px 50px rgba(0,0,0,.3); }
+
+    /* ── Feature icon bubble ── */
+    .feat-icon {
+        width:52px; height:52px; border-radius:16px;
+        display:flex; align-items:center; justify-content:center; flex-shrink:0;
     }
 
-    /* Status pill */
+    /* ── KPI card (dark) ── */
+    .kpi-dark {
+        background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);
+        border-radius:20px; padding:28px 24px;
+        transition:all .25s; position:relative; overflow:hidden;
+    }
+    .kpi-dark::before {
+        content:''; position:absolute; top:0; left:0; right:0; height:2px; border-radius:20px 20px 0 0;
+    }
+    .kpi-dark.kpi-navy::before  { background:linear-gradient(90deg,#1e3a5f,#3b82f6); }
+    .kpi-dark.kpi-red::before   { background:linear-gradient(90deg,#ef4444,#f97316); }
+    .kpi-dark.kpi-amber::before { background:linear-gradient(90deg,#f59e0b,#fcd34d); }
+    .kpi-dark.kpi-slate::before { background:linear-gradient(90deg,#64748b,#94a3b8); }
+    .kpi-dark:hover { background:rgba(255,255,255,.07); transform:translateY(-4px); box-shadow:0 20px 50px rgba(0,0,0,.35); }
+
+    /* ── Step card (dark) ── */
+    .step-dark {
+        background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);
+        border-radius:24px; padding:36px 32px; position:relative; overflow:hidden; transition:all .3s;
+    }
+    .step-dark:hover { background:rgba(255,255,255,.07); transform:translateY(-6px); box-shadow:0 24px 60px rgba(0,0,0,.35); }
+    .step-dark.step-featured {
+        background:linear-gradient(145deg,rgba(245,158,11,.12) 0%,rgba(30,58,95,.35) 100%);
+        border-color:rgba(245,158,11,.3); margin-top:-16px;
+    }
+    .step-dark.step-featured:hover { background:linear-gradient(145deg,rgba(245,158,11,.18) 0%,rgba(30,58,95,.45) 100%); }
+
+    /* ── Status row ── */
     .status-row { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:4px; }
     .status-num { font-size:28px; font-weight:700; font-family:'Sora',sans-serif; }
-    .status-lbl { font-size:11px; color:#94a3b8; text-align:center; }
+    .status-lbl { font-size:11px; color:rgba(255,255,255,.35); text-align:center; }
 
+    /* ── CTA ── */
+    .cta-section {
+        background:linear-gradient(135deg,#080f1c 0%,#0f1e35 100%);
+        position:relative; overflow:hidden;
+    }
+    .cta-section::before {
+        content:''; position:absolute; inset:0;
+        background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),
+                         linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);
+        background-size:40px 40px;
+    }
+
+    /* ── Animations ── */
     @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
-    .float-anim { animation: float 4s ease-in-out infinite; }
+    .float-anim { animation:float 4s ease-in-out infinite; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+    .animate-fade-up { animation:fadeUp .6s ease forwards; }
+    .delay-100 { animation-delay:.1s; opacity:0; }
+    .delay-200 { animation-delay:.2s; opacity:0; }
+    .delay-300 { animation-delay:.3s; opacity:0; }
+    .delay-400 { animation-delay:.4s; opacity:0; }
+    @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+    .animate-fade-in { animation:fadeIn .8s ease forwards; }
 </style>
 {% endblock %}
 
@@ -140,24 +153,20 @@
 
     <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-20 w-full">
         <div class="grid lg:grid-cols-2 gap-10 lg:gap-16 items-center">
-
             <!-- Left -->
             <div>
                 <div class="flex items-center gap-2 mb-6 animate-fade-up">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                     <span class="text-[11px] font-bold tracking-widest uppercase" style="color:rgba(245,158,11,0.9);">Teknologi AI · YOLOv8 · GIS</span>
                 </div>
-
                 <h1 class="font-display text-3xl sm:text-5xl xl:text-6xl font-bold text-white leading-[1.12] mb-5 sm:mb-6 animate-fade-up delay-100">
                     Sistem Monitoring
-                    <span class="block" style="background:linear-gradient(90deg,#f59e0b,#fcd34d);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Kerusakan Jalan</span>
+                    <span class="block" style="background:linear-gradient(90deg,#f59e0b,#fcd34d);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;">Kerusakan Jalan</span>
                     <span class="block text-white/75 text-2xl sm:text-4xl xl:text-5xl mt-1">Kota Merauke</span>
                 </h1>
-
                 <p class="text-white/55 text-sm sm:text-lg leading-relaxed mb-7 sm:mb-8 pr-2 animate-fade-up delay-200">
                     Platform pemantauan berbasis Sistem Informasi Geografis dan kecerdasan buatan untuk percepatan penanganan kerusakan infrastruktur secara akuntabel.
                 </p>
-
                 <div class="flex flex-col sm:flex-row gap-3 mb-7 sm:mb-10 animate-fade-up delay-300">
                     <a href="{% url 'laporan' %}" class="flex items-center justify-center gap-2 px-6 py-3.5 font-bold text-sm rounded-2xl transition-all hover:-translate-y-0.5" style="background:#f59e0b;color:#0f172a;box-shadow:0 4px 20px rgba(245,158,11,0.35);">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
@@ -168,8 +177,6 @@
                         Lihat Peta
                     </a>
                 </div>
-
-                <!-- Stat pills — mobile: grid 3 cols vertical, sm+: flex horizontal -->
                 <div class="grid grid-cols-3 sm:flex sm:items-center sm:gap-5 gap-2 animate-fade-up delay-400">
                     <div class="flex flex-col items-center sm:flex-row sm:items-center sm:gap-1.5 gap-0.5 px-3 py-2.5 sm:px-3.5 sm:py-1.5 rounded-xl sm:rounded-full" style="background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.1);">
                         <span class="font-bold text-white text-xl sm:text-lg font-display leading-none" id="hero-total">—</span>
@@ -188,31 +195,30 @@
                 </div>
             </div>
 
-            <!-- Right: Floating Map Card -->
+            <!-- Right: Floating GIS Card -->
             <div class="hidden lg:flex justify-center float-anim animate-fade-in delay-300">
-                <div class="relative w-full max-w-sm" style="border-radius:24px;overflow:hidden;border:1px solid rgba(255,255,255,0.1);box-shadow:0 32px 80px rgba(0,0,0,0.4);">
+                <div class="relative w-full max-w-sm" style="border-radius:24px;overflow:hidden;border:1px solid rgba(255,255,255,0.1);box-shadow:0 32px 80px rgba(0,0,0,0.5);">
                     <div class="px-5 py-4 flex items-center justify-between" style="background:rgba(255,255,255,0.05);border-bottom:1px solid rgba(255,255,255,0.08);">
                         <div class="flex items-center gap-1.5">
                             <span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>
-                            <span class="w-2.5 h-2.5 rounded-full bg-gold-400"></span>
+                            <span class="w-2.5 h-2.5 rounded-full" style="background:#f59e0b;"></span>
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
                         </div>
                         <span class="text-white/40 text-xs font-mono">live · Merauke GIS</span>
                         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                     </div>
-                    <div class="p-4" style="background:rgba(15,23,42,0.85);">
+                    <div class="p-4" style="background:rgba(15,23,42,0.9);">
                         <svg viewBox="0 0 360 200" class="w-full" xmlns="http://www.w3.org/2000/svg">
                             <line x1="0" y1="100" x2="360" y2="100" stroke="#3d6aad" stroke-width="3" opacity="0.4"/>
                             <line x1="90"  y1="0" x2="90"  y2="200" stroke="#3d6aad" stroke-width="3" opacity="0.4"/>
                             <line x1="180" y1="0" x2="180" y2="200" stroke="#3d6aad" stroke-width="1.5" opacity="0.2"/>
                             <line x1="270" y1="0" x2="270" y2="200" stroke="#3d6aad" stroke-width="1.5" opacity="0.2"/>
-                            <rect x="100" y="15" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.5"/>
-                            <rect x="190" y="15" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.5"/>
-                            <rect x="100" y="115" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.5"/>
-                            <rect x="190" y="115" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.5"/>
-                            <rect x="10"  y="15" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.5"/>
-                            <rect x="285" y="115" width="65" height="40" rx="4" fill="#1e3a5f" opacity="0.5"/>
-                            <!-- Markers -->
+                            <rect x="100" y="15" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.6"/>
+                            <rect x="190" y="15" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.6"/>
+                            <rect x="100" y="115" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.6"/>
+                            <rect x="190" y="115" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.6"/>
+                            <rect x="10"  y="15" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.6"/>
+                            <rect x="285" y="115" width="65" height="40" rx="4" fill="#1e3a5f" opacity="0.6"/>
                             <circle cx="90" cy="100" r="10" fill="#ef4444" opacity="0.95"/>
                             <circle cx="90" cy="100" r="18" fill="#ef4444" opacity="0.2"/>
                             <text x="90" y="104" text-anchor="middle" fill="white" font-size="9" font-weight="bold">!</text>
@@ -226,45 +232,102 @@
                         </svg>
                         <div class="mt-3 flex flex-wrap gap-3">
                             <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-400"></span><span class="text-white/50 text-xs">Lubang</span></div>
-                            <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-gold-500"></span><span class="text-white/50 text-xs">Retak</span></div>
+                            <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:#f59e0b;"></span><span class="text-white/50 text-xs">Retak</span></div>
                             <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-slate-400"></span><span class="text-white/50 text-xs">Degradasi</span></div>
                             <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span><span class="text-white/50 text-xs">Selesai</span></div>
                         </div>
                     </div>
                 </div>
             </div>
-
         </div>
     </div>
 
-    <!-- Wave curve — no border, fills into white section below -->
+    <!-- Wave transition → dark -->
     <div class="absolute bottom-0 left-0 right-0 pointer-events-none" style="z-index:15;margin-bottom:-2px;">
         <svg viewBox="0 0 1440 72" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" style="display:block;width:100%;height:72px;">
-            <path d="M0 72L80 60C160 48 320 24 480 16C640 8 800 16 960 26C1120 36 1280 46 1360 51L1440 56V72H0Z" fill="#f8fafc"/>
+            <path d="M0 72L80 60C160 48 320 24 480 16C640 8 800 16 960 26C1120 36 1280 46 1360 51L1440 56V72H0Z" fill="#070d18"/>
         </svg>
     </div>
 </section>
 
+
+<!-- ════ FITUR UNGGULAN ════ -->
+<section class="section-dark-alt section-pattern py-20 overflow-hidden">
+    <!-- Glow decorations -->
+    <div style="position:absolute;top:0;left:25%;width:600px;height:300px;background:radial-gradient(ellipse,rgba(245,158,11,0.06) 0%,transparent 70%);pointer-events:none;"></div>
+    <div style="position:absolute;bottom:0;right:10%;width:500px;height:300px;background:radial-gradient(ellipse,rgba(59,130,246,0.06) 0%,transparent 70%);pointer-events:none;"></div>
+
+    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-14" data-animate>
+            <span class="section-chip">Platform GeoVision</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mt-3">
+                Teknologi Terbaik untuk<br><span style="background:linear-gradient(90deg,#f59e0b,#fcd34d);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;">Infrastruktur Kota</span>
+            </h2>
+            <p class="text-white/40 mt-3 max-w-xl mx-auto text-sm leading-relaxed">Kombinasi AI, GIS, dan partisipasi masyarakat untuk pemantauan kerusakan jalan yang cepat dan akurat.</p>
+        </div>
+
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <!-- Card 1 -->
+            <div class="glass-card p-6" data-animate>
+                <div class="feat-icon mb-5" style="background:linear-gradient(135deg,rgba(239,68,68,0.2),rgba(239,68,68,0.05));border:1px solid rgba(239,68,68,0.2);">
+                    <svg class="w-6 h-6" style="color:#ef4444;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v3M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                </div>
+                <h3 class="font-bold text-white text-base mb-2">Deteksi AI YOLOv8</h3>
+                <p class="text-white/40 text-sm leading-relaxed">Model deep learning mengenali jenis dan tingkat keparahan kerusakan jalan secara otomatis dari foto.</p>
+            </div>
+
+            <!-- Card 2 -->
+            <div class="glass-card p-6" data-animate>
+                <div class="feat-icon mb-5" style="background:linear-gradient(135deg,rgba(245,158,11,0.2),rgba(245,158,11,0.05));border:1px solid rgba(245,158,11,0.2);">
+                    <svg class="w-6 h-6" style="color:#f59e0b;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+                </div>
+                <h3 class="font-bold text-white text-base mb-2">Peta GIS Interaktif</h3>
+                <p class="text-white/40 text-sm leading-relaxed">Visualisasi seluruh titik kerusakan pada peta Leaflet.js berbasis OpenStreetMap dengan clustering cerdas.</p>
+            </div>
+
+            <!-- Card 3 -->
+            <div class="glass-card p-6" data-animate>
+                <div class="feat-icon mb-5" style="background:linear-gradient(135deg,rgba(34,197,94,0.2),rgba(34,197,94,0.05));border:1px solid rgba(34,197,94,0.2);">
+                    <svg class="w-6 h-6" style="color:#22c55e;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                </div>
+                <h3 class="font-bold text-white text-base mb-2">Real-time Tracking</h3>
+                <p class="text-white/40 text-sm leading-relaxed">Laporan warga langsung masuk ke sistem, admin dapat memantau dan memperbarui status penanganan.</p>
+            </div>
+
+            <!-- Card 4 -->
+            <div class="glass-card p-6" data-animate>
+                <div class="feat-icon mb-5" style="background:linear-gradient(135deg,rgba(59,130,246,0.2),rgba(59,130,246,0.05));border:1px solid rgba(59,130,246,0.2);">
+                    <svg class="w-6 h-6" style="color:#3b82f6;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                </div>
+                <h3 class="font-bold text-white text-base mb-2">Validasi Akuntabel</h3>
+                <p class="text-white/40 text-sm leading-relaxed">Admin memverifikasi hasil AI, riwayat status tercatat lengkap untuk transparansi penanganan infrastruktur.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+
 <!-- ════ MINI MAP ════ -->
-<section class="py-16 bg-slate-50">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+<section class="section-dark py-20 overflow-hidden">
+    <div style="position:absolute;top:50%;left:0;width:400px;height:400px;background:radial-gradient(ellipse,rgba(30,58,95,0.3) 0%,transparent 70%);pointer-events:none;transform:translateY(-50%);"></div>
+    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex flex-col md:flex-row items-end justify-between gap-4 mb-8" data-animate>
             <div>
                 <span class="section-chip">Live Tracking</span>
-                <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-700 mt-3">Peta Sebaran Kerusakan</h2>
-                <p class="text-slate-500 mt-2 text-sm max-w-xl">Visualisasi real-time seluruh titik kerusakan jalan yang telah dilaporkan warga dan terdeteksi oleh AI.</p>
+                <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mt-3">Peta Sebaran Kerusakan</h2>
+                <p class="text-white/40 mt-2 text-sm max-w-xl">Visualisasi real-time seluruh titik kerusakan jalan yang telah dilaporkan warga dan terdeteksi oleh AI.</p>
             </div>
-            <a href="{% url 'peta' %}" class="whitespace-nowrap inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm text-white transition-all hover:-translate-y-0.5" style="background:#1e3a5f;box-shadow:0 4px 16px rgba(30,58,95,0.25);">
+            <a href="{% url 'peta' %}" class="whitespace-nowrap inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm text-white transition-all hover:-translate-y-0.5" style="background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3);color:#f59e0b;">
                 Peta Lengkap
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
             </a>
         </div>
 
-        <div class="map-wrapper relative" data-animate>
-            <div id="mini-map" class="w-full rounded-2xl overflow-hidden border border-slate-200" style="height:420px;"></div>
-            <div id="minimap-loading" class="absolute inset-0 z-10 flex flex-col items-center justify-center bg-white/80 backdrop-blur-sm rounded-2xl transition-opacity duration-300">
-                <div class="w-8 h-8 border-4 border-navy-100 border-t-navy-700 rounded-full animate-spin mb-3"></div>
-                <p class="text-sm font-semibold text-navy-700">Memuat titik lokasi GIS...</p>
+        <div class="relative" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:24px;padding:8px;" data-animate>
+            <div id="mini-map" class="w-full rounded-2xl overflow-hidden" style="height:420px;"></div>
+            <div id="minimap-loading" class="absolute inset-2 z-10 flex flex-col items-center justify-center rounded-2xl transition-opacity duration-300" style="background:rgba(8,15,28,0.85);backdrop-filter:blur(8px);">
+                <div class="w-8 h-8 border-2 rounded-full animate-spin mb-3" style="border-color:rgba(245,158,11,0.2);border-top-color:#f59e0b;"></div>
+                <p class="text-sm font-semibold" style="color:rgba(255,255,255,0.6);">Memuat titik lokasi GIS...</p>
             </div>
         </div>
     </div>
@@ -272,67 +335,68 @@
 
 
 <!-- ════ STATISTIK ════ -->
-<section class="py-16 bg-white">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+<section class="section-dark-alt section-pattern py-20 overflow-hidden">
+    <div style="position:absolute;top:50%;right:0;width:500px;height:400px;background:radial-gradient(ellipse,rgba(245,158,11,0.05) 0%,transparent 70%);pointer-events:none;transform:translateY(-50%);"></div>
+    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-10" data-animate>
             <span class="section-chip">Data Terkini</span>
-            <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-700 mt-3">Statistik Kerusakan Jalan</h2>
-            <p class="text-slate-500 mt-2 text-sm">Data diperbarui otomatis dari laporan warga yang terverifikasi AI.</p>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mt-3">Statistik Kerusakan Jalan</h2>
+            <p class="text-white/40 mt-2 text-sm">Data diperbarui otomatis dari laporan warga yang terverifikasi AI.</p>
         </div>
 
         <div id="stats-loading" class="flex items-center justify-center gap-3 py-10">
-            <div class="w-5 h-5 border-2 border-navy-200 border-t-navy-700 rounded-full animate-spin"></div>
-            <span class="text-slate-500 text-sm">Memuat statistik…</span>
+            <div class="w-5 h-5 border-2 rounded-full animate-spin" style="border-color:rgba(245,158,11,0.2);border-top-color:#f59e0b;"></div>
+            <span class="text-sm" style="color:rgba(255,255,255,0.4);">Memuat statistik…</span>
         </div>
 
-        <div id="stats-grid" class="hidden grid grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
-            <div class="kpi-card kpi-navy" data-animate>
-                <div class="w-10 h-10 rounded-xl flex items-center justify-center mb-4" style="background:#e8eef6;">
-                    <svg class="w-5 h-5 text-navy-700" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        <div id="stats-grid" class="hidden grid grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+            <div class="kpi-dark kpi-navy" data-animate>
+                <div class="feat-icon mb-4" style="background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.2);">
+                    <svg class="w-5 h-5" style="color:#3b82f6;" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
                 </div>
-                <p class="text-4xl font-display font-bold text-navy-700" id="stat-total">0</p>
-                <p class="text-slate-500 text-sm mt-1">Total Laporan</p>
+                <p class="text-4xl font-display font-bold text-white" id="stat-total">0</p>
+                <p class="text-white/40 text-sm mt-1">Total Laporan</p>
             </div>
-            <div class="kpi-card kpi-red" data-animate>
-                <div class="w-10 h-10 rounded-xl flex items-center justify-center mb-4" style="background:#fef2f2;">
-                    <svg class="w-5 h-5 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            <div class="kpi-dark kpi-red" data-animate>
+                <div class="feat-icon mb-4" style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.2);">
+                    <svg class="w-5 h-5" style="color:#ef4444;" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                 </div>
-                <p class="text-4xl font-display font-bold text-red-500" id="stat-lubang">0</p>
-                <p class="text-slate-500 text-sm mt-1">Lubang Jalan</p>
+                <p class="text-4xl font-display font-bold" style="color:#ef4444;" id="stat-lubang">0</p>
+                <p class="text-white/40 text-sm mt-1">Lubang Jalan</p>
             </div>
-            <div class="kpi-card kpi-amber" data-animate>
-                <div class="w-10 h-10 rounded-xl flex items-center justify-center mb-4" style="background:#fffbeb;">
-                    <svg class="w-5 h-5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            <div class="kpi-dark kpi-amber" data-animate>
+                <div class="feat-icon mb-4" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.2);">
+                    <svg class="w-5 h-5" style="color:#f59e0b;" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                 </div>
-                <p class="text-4xl font-display font-bold text-amber-500" id="stat-retak">0</p>
-                <p class="text-slate-500 text-sm mt-1">Retak Permukaan</p>
+                <p class="text-4xl font-display font-bold" style="color:#f59e0b;" id="stat-retak">0</p>
+                <p class="text-white/40 text-sm mt-1">Retak Permukaan</p>
             </div>
-            <div class="kpi-card kpi-slate" data-animate>
-                <div class="w-10 h-10 rounded-xl flex items-center justify-center mb-4" style="background:#f8fafc;">
-                    <svg class="w-5 h-5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
+            <div class="kpi-dark kpi-slate" data-animate>
+                <div class="feat-icon mb-4" style="background:rgba(100,116,139,0.1);border:1px solid rgba(100,116,139,0.2);">
+                    <svg class="w-5 h-5" style="color:#94a3b8;" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
                 </div>
-                <p class="text-4xl font-display font-bold text-slate-600" id="stat-degradasi">0</p>
-                <p class="text-slate-500 text-sm mt-1">Degradasi Jalan</p>
+                <p class="text-4xl font-display font-bold" style="color:#94a3b8;" id="stat-degradasi">0</p>
+                <p class="text-white/40 text-sm mt-1">Degradasi Jalan</p>
             </div>
         </div>
 
         <div id="stats-error" class="hidden text-center py-8">
-            <p class="text-slate-400 text-sm">Gagal memuat data. <button onclick="loadStatistik()" class="text-navy-700 underline font-semibold">Coba lagi</button></p>
+            <p class="text-sm" style="color:rgba(255,255,255,0.35);">Gagal memuat data. <button onclick="loadStatistik()" class="underline font-semibold" style="color:#f59e0b;">Coba lagi</button></p>
         </div>
 
         <!-- Status Row -->
         <div id="stats-status" class="hidden">
-            <div class="bg-slate-50 rounded-2xl border border-slate-100 p-6 grid grid-cols-3 gap-6 divide-x divide-slate-200">
-                <div class="status-row">
-                    <span class="status-num text-slate-400" id="stat-menunggu">0</span>
+            <div class="grid grid-cols-3 gap-px overflow-hidden" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.08);border-radius:20px;">
+                <div class="status-row py-7 px-4" style="background:#080f1c;">
+                    <span class="status-num" style="color:rgba(255,255,255,0.4);" id="stat-menunggu">0</span>
                     <span class="status-lbl">Menunggu Verifikasi</span>
                 </div>
-                <div class="status-row pl-4">
-                    <span class="status-num text-blue-500" id="stat-diproses">0</span>
+                <div class="status-row py-7 px-4" style="background:#080f1c;">
+                    <span class="status-num" style="color:#3b82f6;" id="stat-diproses">0</span>
                     <span class="status-lbl">Sedang Diproses</span>
                 </div>
-                <div class="status-row pl-4">
-                    <span class="status-num text-emerald-500" id="stat-selesai">0</span>
+                <div class="status-row py-7 px-4" style="background:#080f1c;">
+                    <span class="status-num" style="color:#22c55e;" id="stat-selesai">0</span>
                     <span class="status-lbl">Selesai Ditangani</span>
                 </div>
             </div>
@@ -342,43 +406,51 @@
 
 
 <!-- ════ HOW IT WORKS ════ -->
-<section class="py-20 bg-slate-50">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+<section class="section-dark py-20 overflow-hidden">
+    <div style="position:absolute;top:0;left:50%;transform:translateX(-50%);width:800px;height:400px;background:radial-gradient(ellipse,rgba(30,58,95,0.25) 0%,transparent 70%);pointer-events:none;"></div>
+    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-14" data-animate>
             <span class="section-chip">Alur Pelaporan</span>
-            <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-700 mt-3">Cara Kerja Sistem</h2>
-            <p class="text-slate-500 mt-3 max-w-xl mx-auto text-sm leading-relaxed">Proses pelaporan dirancang agar mudah dilakukan masyarakat dan diproses otomatis oleh sistem AI.</p>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mt-3">Cara Kerja Sistem</h2>
+            <p class="text-white/40 mt-3 max-w-xl mx-auto text-sm leading-relaxed">Proses pelaporan dirancang agar mudah dilakukan masyarakat dan diproses otomatis oleh sistem AI.</p>
         </div>
 
         <div class="grid md:grid-cols-3 gap-6 relative">
+            <!-- Connector line -->
+            <div class="hidden md:block absolute top-16 left-1/3 right-1/3 h-px" style="background:linear-gradient(90deg,transparent,rgba(245,158,11,0.3),transparent);"></div>
+
             <!-- Step 01 -->
-            <div class="step-card group" data-animate>
-                <div class="absolute top-6 right-6 font-display font-bold text-5xl text-slate-100 select-none">01</div>
-                <div class="w-14 h-14 rounded-2xl flex items-center justify-center mb-5 transition-all group-hover:scale-110" style="background:#e8eef6;">
-                    <svg class="w-7 h-7 text-navy-700" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            <div class="step-dark group" data-animate>
+                <div class="absolute top-6 right-6 font-display font-bold text-5xl select-none" style="color:rgba(255,255,255,0.04);">01</div>
+                <div class="feat-icon mb-5 transition-transform group-hover:scale-110" style="background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.2);">
+                    <svg class="w-6 h-6" style="color:#3b82f6;" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                 </div>
-                <h3 class="font-display font-bold text-lg text-navy-700 mb-2">Unggah Foto</h3>
-                <p class="text-slate-500 text-sm leading-relaxed">Ambil atau unggah foto kondisi jalan rusak. Sistem membaca koordinat GPS secara otomatis.</p>
+                <h3 class="font-display font-bold text-lg text-white mb-2">Unggah Foto</h3>
+                <p class="text-white/40 text-sm leading-relaxed">Ambil atau unggah foto kondisi jalan rusak. Sistem membaca koordinat GPS secara otomatis.</p>
             </div>
 
             <!-- Step 02 (featured) -->
-            <div class="step-card step-featured group" data-animate>
-                <div class="absolute top-6 right-6 font-display font-bold text-5xl text-white/10 select-none">02</div>
-                <div class="w-14 h-14 rounded-2xl flex items-center justify-center mb-5" style="background:rgba(245,158,11,0.2);">
-                    <svg class="w-7 h-7 text-gold-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v3M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <div class="step-dark step-featured group" data-animate>
+                <div class="absolute top-6 right-6 font-display font-bold text-5xl select-none" style="color:rgba(245,158,11,0.08);">02</div>
+                <div class="feat-icon mb-5" style="background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3);">
+                    <svg class="w-6 h-6" style="color:#f59e0b;" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v3M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                 </div>
                 <h3 class="font-display font-bold text-lg text-white mb-2">Analisis AI Otomatis</h3>
-                <p class="text-white/65 text-sm leading-relaxed">Model YOLOv8 mengidentifikasi jenis dan tingkat keparahan kerusakan secara otomatis dari foto Anda.</p>
+                <p class="text-white/55 text-sm leading-relaxed">Model YOLOv8 mengidentifikasi jenis dan tingkat keparahan kerusakan secara otomatis dari foto Anda.</p>
+                <div class="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full" style="background:rgba(245,158,11,0.15);color:#f59e0b;border:1px solid rgba(245,158,11,0.25);">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                    Powered by YOLOv8
+                </div>
             </div>
 
             <!-- Step 03 -->
-            <div class="step-card group" data-animate>
-                <div class="absolute top-6 right-6 font-display font-bold text-5xl text-slate-100 select-none">03</div>
-                <div class="w-14 h-14 rounded-2xl flex items-center justify-center mb-5 transition-all group-hover:scale-110" style="background:#e8eef6;">
-                    <svg class="w-7 h-7 text-navy-700" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+            <div class="step-dark group" data-animate>
+                <div class="absolute top-6 right-6 font-display font-bold text-5xl select-none" style="color:rgba(255,255,255,0.04);">03</div>
+                <div class="feat-icon mb-5 transition-transform group-hover:scale-110" style="background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.2);">
+                    <svg class="w-6 h-6" style="color:#22c55e;" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
                 </div>
-                <h3 class="font-display font-bold text-lg text-navy-700 mb-2">Visualisasi Peta GIS</h3>
-                <p class="text-slate-500 text-sm leading-relaxed">Laporan ditampilkan pada peta interaktif GIS Kota Merauke untuk pemantauan dan tindak lanjut petugas.</p>
+                <h3 class="font-display font-bold text-lg text-white mb-2">Visualisasi Peta GIS</h3>
+                <p class="text-white/40 text-sm leading-relaxed">Laporan ditampilkan pada peta interaktif GIS Kota Merauke untuk pemantauan dan tindak lanjut petugas.</p>
             </div>
         </div>
     </div>
@@ -386,41 +458,43 @@
 
 
 <!-- ════ VIDEO DOKUMENTASI ════ -->
-<section class="py-16 bg-white">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="rounded-3xl overflow-hidden border-2 border-navy-100 p-8 sm:p-12" style="background:linear-gradient(135deg,#f8fafc 0%,white 100%);" data-animate>
+<section class="section-dark-alt section-pattern py-20 overflow-hidden">
+    <div style="position:absolute;bottom:0;left:0;width:500px;height:300px;background:radial-gradient(ellipse,rgba(239,68,68,0.05) 0%,transparent 70%);pointer-events:none;"></div>
+    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="glass-card p-8 sm:p-12" data-animate>
             <div class="grid md:grid-cols-2 gap-10 items-center">
                 <div>
                     <span class="section-chip">Behind the Project</span>
-                    <h2 class="font-display text-2xl sm:text-3xl font-bold text-navy-700 mt-3 mb-4">
-                        Dibalik Progress<br><span class="text-gold-500">GeoVision Merauke</span>
+                    <h2 class="font-display text-2xl sm:text-3xl font-bold text-white mt-3 mb-4">
+                        Dibalik Progress<br>
+                        <span style="background:linear-gradient(90deg,#f59e0b,#fcd34d);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;">GeoVision Merauke</span>
                     </h2>
-                    <p class="text-slate-500 text-sm leading-relaxed">
+                    <p class="text-white/40 text-sm leading-relaxed mb-6">
                         Dokumentasi proses pengumpulan data, pelatihan model AI YOLOv8, hingga perancangan arsitektur website interaktif ini.
                     </p>
+                    <button onclick="bukaVideoModal()" type="button" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm transition-all hover:-translate-y-0.5" style="background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3);color:#f59e0b;">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        Tonton Dokumentasi
+                    </button>
                 </div>
                 <button onclick="bukaVideoModal()" type="button"
-                   class="group relative block w-full rounded-2xl overflow-hidden shadow-lift aspect-video border border-slate-200 cursor-pointer"
-                   style="background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 50%,#0f172a 100%);">
-                    <!-- Thumbnail YouTube -->
+                   class="group relative block w-full rounded-2xl overflow-hidden cursor-pointer aspect-video"
+                   style="background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 50%,#0f172a 100%);border:1px solid rgba(255,255,255,0.08);">
                     <img id="yt-thumb"
                          src="https://img.youtube.com/vi/H_RrvEUSK9w/hqdefault.jpg"
                          alt="GeoVision Merauke — Tonton Video"
-                         class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 opacity-90 group-hover:opacity-60"
+                         class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 opacity-80 group-hover:opacity-60"
                          onerror="this.style.display='none';document.getElementById('yt-thumb-fallback').style.display='flex';">
-                    <!-- Fallback visual jika thumbnail gagal load -->
-                    <div id="yt-thumb-fallback" class="absolute inset-0 hidden items-center justify-center flex-col gap-2" style="display:none;">
+                    <div id="yt-thumb-fallback" class="absolute inset-0 items-center justify-center flex-col gap-2" style="display:none;">
                         <svg width="56" height="56" viewBox="0 0 24 24" fill="none" class="opacity-20"><path d="M15 10l4.553-2.277A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h10a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         <p class="text-white/30 text-xs font-medium tracking-wide">GeoVision Merauke</p>
                     </div>
-                    <!-- Overlay gradien bawah -->
-                    <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(to top,rgba(0,0,0,0.5) 0%,transparent 50%);"></div>
-                    <!-- Play button -->
+                    <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(to top,rgba(0,0,0,0.6) 0%,transparent 50%);"></div>
                     <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none">
                         <div class="w-16 h-16 rounded-full bg-red-600 flex items-center justify-center shadow-xl transition-transform duration-200 group-hover:scale-110" style="box-shadow:0 0 0 6px rgba(220,38,38,0.25);">
                             <svg class="w-7 h-7 text-white ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                         </div>
-                        <span class="text-white text-xs font-semibold tracking-wide bg-black/50 px-3 py-1 rounded-full backdrop-blur-sm">Putar Video</span>
+                        <span class="text-white text-xs font-semibold tracking-wide px-3 py-1 rounded-full" style="background:rgba(0,0,0,0.5);backdrop-filter:blur(4px);">Putar Video</span>
                     </div>
                 </button>
             </div>
@@ -428,20 +502,18 @@
     </div>
 </section>
 
+
 <!-- ════ VIDEO MODAL ════ -->
 <div id="video-modal" class="hidden fixed inset-0 z-[9999] flex items-center justify-center p-4"
      onclick="tutupVideoModal(event)">
-    <!-- Backdrop -->
-    <div id="video-backdrop" class="absolute inset-0 bg-black/80 backdrop-blur-sm transition-opacity duration-300 opacity-0"></div>
-    <!-- Box -->
+    <div id="video-backdrop" class="absolute inset-0 transition-opacity duration-300 opacity-0" style="background:rgba(0,0,0,0.85);backdrop-filter:blur(8px);"></div>
     <div id="video-box" class="relative z-10 w-full max-w-4xl transition-all duration-300 opacity-0 scale-95">
-        <!-- Close button -->
         <button onclick="tutupVideoModal()" type="button"
-                class="absolute -top-10 right-0 text-white/70 hover:text-white flex items-center gap-1.5 text-sm font-medium transition-colors">
+                class="absolute -top-10 right-0 flex items-center gap-1.5 text-sm font-medium transition-colors" style="color:rgba(255,255,255,0.6);"
+                onmouseenter="this.style.color='white'" onmouseleave="this.style.color='rgba(255,255,255,0.6)'">
             <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             Tutup
         </button>
-        <!-- Iframe container -->
         <div class="rounded-2xl overflow-hidden shadow-2xl aspect-video bg-black">
             <iframe id="video-iframe" class="w-full h-full" src="" title="GeoVision Merauke"
                     frameborder="0"
@@ -454,59 +526,38 @@
 
 <script>
 const _YT_SRC = 'https://www.youtube.com/embed/H_RrvEUSK9w?si=S2vwH1utJRJ2pbOK&autoplay=1&rel=0';
-
 function bukaVideoModal() {
-    const modal    = document.getElementById('video-modal');
-    const backdrop = document.getElementById('video-backdrop');
-    const box      = document.getElementById('video-box');
-    const iframe   = document.getElementById('video-iframe');
-
-    iframe.src = _YT_SRC;
-    modal.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
-
-    requestAnimationFrame(() => {
-        backdrop.style.opacity = '1';
-        box.style.opacity      = '1';
-        box.style.transform    = 'scale(1)';
-    });
+    const modal=document.getElementById('video-modal'), backdrop=document.getElementById('video-backdrop'),
+          box=document.getElementById('video-box'), iframe=document.getElementById('video-iframe');
+    iframe.src=_YT_SRC; modal.classList.remove('hidden'); document.body.style.overflow='hidden';
+    requestAnimationFrame(()=>{ backdrop.style.opacity='1'; box.style.opacity='1'; box.style.transform='scale(1)'; });
 }
-
 function tutupVideoModal(e) {
-    if (e && e.target !== document.getElementById('video-modal') && e.target !== document.getElementById('video-backdrop')) return;
-    const modal    = document.getElementById('video-modal');
-    const backdrop = document.getElementById('video-backdrop');
-    const box      = document.getElementById('video-box');
-    const iframe   = document.getElementById('video-iframe');
-
-    backdrop.style.opacity = '0';
-    box.style.opacity      = '0';
-    box.style.transform    = 'scale(0.95)';
-
-    setTimeout(() => {
-        modal.classList.add('hidden');
-        iframe.src = '';
-        document.body.style.overflow = '';
-    }, 280);
+    if (e && e.target!==document.getElementById('video-modal') && e.target!==document.getElementById('video-backdrop')) return;
+    const modal=document.getElementById('video-modal'), backdrop=document.getElementById('video-backdrop'),
+          box=document.getElementById('video-box'), iframe=document.getElementById('video-iframe');
+    backdrop.style.opacity='0'; box.style.opacity='0'; box.style.transform='scale(0.95)';
+    setTimeout(()=>{ modal.classList.add('hidden'); iframe.src=''; document.body.style.overflow=''; }, 280);
 }
-
-document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !document.getElementById('video-modal').classList.contains('hidden')) tutupVideoModal();
+document.addEventListener('keydown', e=>{
+    if (e.key==='Escape' && !document.getElementById('video-modal').classList.contains('hidden')) tutupVideoModal();
 });
 </script>
 
 
 <!-- ════ CTA ════ -->
-<section class="cta-section py-20 relative">
+<section class="cta-section py-20 relative overflow-hidden">
+    <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:800px;height:400px;background:radial-gradient(ellipse,rgba(245,158,11,0.08) 0%,transparent 70%);pointer-events:none;"></div>
     <div class="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center" data-animate>
         <div class="inline-flex items-center gap-2 mb-6 px-4 py-1.5 rounded-full" style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.25);">
-            <span class="w-2 h-2 rounded-full bg-gold-400 animate-pulse"></span>
-            <span class="text-gold-400 text-xs font-bold tracking-widest uppercase">Laporkan Sekarang</span>
+            <span class="w-2 h-2 rounded-full animate-pulse" style="background:#f59e0b;"></span>
+            <span class="text-xs font-bold tracking-widest uppercase" style="color:#f59e0b;">Laporkan Sekarang</span>
         </div>
         <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mb-4 leading-tight">
-            Temukan Kerusakan Jalan?<br><span class="text-gold-400">Sampaikan Laporan Anda.</span>
+            Temukan Kerusakan Jalan?<br>
+            <span style="background:linear-gradient(90deg,#f59e0b,#fcd34d);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;">Sampaikan Laporan Anda.</span>
         </h2>
-        <p class="text-white/50 text-base mb-10 max-w-xl mx-auto leading-relaxed">
+        <p class="text-base mb-10 max-w-xl mx-auto leading-relaxed" style="color:rgba(255,255,255,0.4);">
             Partisipasi aktif masyarakat berkontribusi langsung pada peningkatan kualitas infrastruktur Kota Merauke.
         </p>
         <div class="flex flex-col sm:flex-row gap-3 justify-center">
@@ -593,7 +644,7 @@ document.addEventListener('keydown', e => {
                 L.marker([lat,lon],{icon}).bindPopup(popupHtml, {maxWidth:220}).addTo(miniCluster);
             });
             loading.style.opacity='0'; setTimeout(()=>loading.style.display='none',300);
-        } catch(e) { loading.innerHTML='<span class="text-red-500 text-sm font-semibold">Gagal memuat peta.</span>'; }
+        } catch(e) { loading.innerHTML='<span style="color:#ef4444;font-size:13px;font-weight:600;">Gagal memuat peta.</span>'; }
     }
 
     // Statistik
