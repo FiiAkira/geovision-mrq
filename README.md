@@ -1,65 +1,73 @@
-# GeoAI Merauke
-## Sistem Monitoring Deteksi Kerusakan Jalan Menggunakan SIG Berbasis AI
-**Kota Merauke — Provinsi Papua Selatan**
+# GeoVision MRQ
+
+Aplikasi web **GeoAI** untuk deteksi dan pemetaan kerusakan jalan di Kota Merauke menggunakan **YOLOv8**, **Django**, dan **MySQL**.
 
 ---
 
-## Stack Teknologi
+## Latar Belakang
 
-| Layer       | Teknologi                                         |
-|-------------|---------------------------------------------------|
-| Backend     | Django 4.2 (Python)                               |
-| Database    | MySQL 8.x                                         |
-| Frontend    | HTML5, CSS3, Tailwind CSS (CDN)                   |
-| Peta        | Leaflet.js + OpenStreetMap                        |
-| Geolokasi   | HTML5 Geolocation API                             |
-| AI          | YOLOv8 (Ultralytics) — placeholder mode aktif     |
-| API         | Django REST Framework                             |
+Pemantauan kondisi infrastruktur jalan di Kota Merauke membutuhkan pencatatan yang cepat, terstruktur, dan berbasis lokasi geografis. **GeoVision MRQ** menggabungkan pelaporan partisipatif masyarakat dengan deteksi objek otomatis berbasis *computer vision* (YOLOv8) serta pemetaan Sistem Informasi Geografis (SIG) agar kerusakan jalan dapat dipetakan, divalidasi, dan diprioritaskan penanganannya secara efektif.
 
 ---
 
-## Struktur Folder
+## Fitur Utama
 
-```
-geoai_merauke/
-├── geoai_project/          # Konfigurasi proyek Django
-│   ├── __init__.py
-│   ├── settings.py         # Settings utama (DB, CORS, media, AI)
-│   ├── urls.py             # URL routing utama
-│   └── wsgi.py
-│
-├── geoai_app/              # Aplikasi utama
-│   ├── migrations/         # File migrasi database
-│   ├── __init__.py
-│   ├── models.py           # Model LaporanJalan
-│   ├── admin.py            # Registrasi admin + kustomisasi
-│   ├── urls.py             # URL views HTML (akan diisi)
-│   └── api_urls.py         # URL REST API (akan diisi)
-│
-├── static/                 # File statis (CSS, JS, gambar)
-│   ├── css/
-│   ├── js/
-│   └── images/
-│
-├── media/                  # Upload pengguna (tidak di-commit)
-│   ├── uploads/            # Foto asli dari pelapor
-│   └── hasil_deteksi/      # Foto hasil anotasi AI
-│
-├── templates/              # Template HTML Django
-├── ai_models/              # Model YOLOv8 terlatih (tidak di-commit)
-├── manage.py
-├── requirements.txt
-├── .env.example            # Contoh konfigurasi environment
-└── .gitignore
-```
+Berdasarkan implementasi pada kode aplikasi:
+
+- **Pelaporan & Deteksi Otomatis YOLOv8** (`/laporkan/`, `POST /api/laporan/buat/`)
+  Unggah foto kerusakan jalan beserta koordinat GPS; sistem menjalankan inferensi YOLOv8 (*tiled inference* dengan *fallback*) untuk mengklasifikasikan jenis kerusakan (`Retak`, `Lubang`, `Degradasi Permukaan`) dan tingkat keparahan (`Ringan`, `Sedang`, `Berat`), sekaligus menyimpan gambar beranotasi *bounding box*.
+- **Peta Interaktif & Heatmap Kerusakan** (`/peta/`, `GET /api/peta/heatmap/`)
+  Visualisasi sebaran titik kerusakan jalan di Kota Merauke menggunakan **Leaflet.js** dan **OpenStreetMap**, lengkap dengan *layer heatmap* intensitas kerusakan.
+- **Deteksi Duplikat Geospasial**
+  Menggunakan perhitungan jarak **Haversine** (radius 10 meter) untuk mendeteksi laporan pada titik yang berdekatan dan menggabungkan jumlah pelapor (`report_count`).
+- **Deteksi Real-Time Kamera & Layar** (`POST /api/deteksi-realtime/`, `POST /api/deteksi-layar/`)
+  Analisis *frame* langsung dari kamera atau tangkapan layar (*screen share*) tanpa menyimpan laporan ke database.
+- **Pelacakan Status Publik** (`/cek-status/`, `GET /api/laporan/cek-status/`)
+  Setiap laporan memperoleh kode pelacakan unik berformat `GVM-YYYY-XXXXXX` beserta riwayat perubahan status (`RiwayatStatus`).
+- **Dashboard Admin Terproteksi** (`/admin-panel/`, `/admin-panel/dashboard/`)
+  - Pembaruan status penanganan (`MENUNGGU`, `DIVERIFIKASI`, `DALAM_PERBAIKAN`, `SELESAI`) dan penghapusan laporan.
+  - Validasi hasil deteksi AI oleh admin (`BENAR`, `SALAH`, `KOREKSI`) beserta statistik akurasi.
+  - Peringkat prioritas penanganan menggunakan metode **SAW (*Simple Additive Weighting*)** (`/api/admin/prioritas/`).
+  - Grafik tren laporan 12 bulan terakhir (`/api/admin/tren/`).
+  - Pengelolaan laporan masalah/bantuan pengguna (`/api/bantuan/`).
+- **Ekspor Dataset Retraining YOLOv8** (`GET /api/admin/export-dataset/`, `python manage.py export_dataset`)
+  Mengekspor laporan yang telah divalidasi menjadi arsip ZIP berisi `images/`, `labels/` (format YOLO ternormalisasi), dan `data.yaml`.
 
 ---
 
-## Panduan Setup
+## Tech Stack
 
-### 1. Siapkan virtual environment
+| Layer | Teknologi |
+|---|---|
+| Backend & Web Framework | Python, Django 4.2.13, Django REST Framework 3.15.1 |
+| Computer Vision / AI | Ultralytics YOLOv8, OpenCV, Pillow, NumPy |
+| Database | MySQL (`mysqlclient`) |
+| Peta & Geospasial | Leaflet.js, OpenStreetMap, HTML5 Geolocation API, Haversine |
+| Konfigurasi & Keamanan | `python-decouple`, `django-cors-headers`, `django-sslserver` |
+
+---
+
+## Screenshot
+
+Simpan tangkapan layar aplikasi pada folder `docs/screenshots/`:
+
+| Halaman | Lokasi File |
+|---|---|
+| Beranda & Ringkasan | `docs/screenshots/beranda.png` |
+| Peta Interaktif & Heatmap | `docs/screenshots/peta.png` |
+| Form Pelaporan & Deteksi AI | `docs/screenshots/laporan.png` |
+| Dashboard Admin | `docs/screenshots/admin_dashboard.png` |
+
+---
+
+## Panduan Instalasi Lokal
+
+### 1. Clone Repositori & Buat Virtual Environment
 
 ```bash
+git clone https://github.com/<username>/geovision-mrq.git
+cd geovision-mrq
+
 python -m venv venv
 
 # Windows
@@ -69,181 +77,109 @@ venv\Scripts\activate
 source venv/bin/activate
 ```
 
-### 2. Install dependencies
+### 2. Install Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 3. Buat database MySQL
+### 3. Setup Database MySQL
+
+Jalankan perintah SQL berikut pada MySQL client:
 
 ```sql
--- Jalankan di MySQL client / phpMyAdmin / DBeaver
 CREATE DATABASE geoai_merauke_db
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
+
+CREATE USER 'geoai_user'@'localhost' IDENTIFIED BY 'ganti_password_aman';
+GRANT ALL PRIVILEGES ON geoai_merauke_db.* TO 'geoai_user'@'localhost';
+FLUSH PRIVILEGES;
 ```
 
-### 4. Konfigurasi environment
+### 4. Konfigurasi `.env`
+
+Salin `.env.example` menjadi `.env`, lalu sesuaikan nilainya (terutama `SECRET_KEY` dan kredensial database):
 
 ```bash
 cp .env.example .env
-# Edit .env — isi DB_PASSWORD dan sesuaikan nilai lainnya
 ```
 
-### 5. Buat folder media & ai_models
+### 5. Menaruh File Model YOLOv8
 
-```bash
-mkdir -p media/uploads media/hasil_deteksi staticfiles ai_models
+Letakkan file bobot model YOLOv8 ke direktori `ai_models/` dengan nama yang sesuai dengan default `YOLO_MODEL_PATH` pada [`geoai_project/settings.py`](geoai_project/settings.py):
+
+```text
+ai_models/kerusakan_jalan.pt
 ```
 
-### 6. Jalankan migrasi
+Lihat [`ai_models/README.md`](ai_models/README.md) untuk informasi kelas deteksi dan tautan unduh model. Jika ingin menjalankan aplikasi tanpa file model terlebih dahulu, atur `YOLO_USE_DUMMY=True` di `.env`.
+
+### 6. Migrasi, Superuser, Data Demo, dan Jalankan Server
 
 ```bash
-# Buat file migrasi dari models.py
-python manage.py makemigrations geoai_app
-
-# Terapkan ke database MySQL
+# Terapkan migrasi database
 python manage.py migrate
-```
 
-### 7. Buat superuser admin
-
-```bash
+# Buat akun admin
 python manage.py createsuperuser
-```
 
-### 8. Jalankan server development
+# (Opsional) Isi data laporan dummy di sekitar Kota Merauke
+python manage.py seed_demo --count 15
 
-```bash
+# Jalankan server development
 python manage.py runserver
 ```
 
-Akses:
-- **Aplikasi utama** → http://127.0.0.1:8000/
-- **Admin Django**   → http://127.0.0.1:8000/admin/
-- **REST API**       → http://127.0.0.1:8000/api/
+Akses aplikasi di `http://127.0.0.1:8000/`.
 
 ---
 
-## Model Database — LaporanJalan
+## Struktur Folder
 
-| Field               | Tipe                | Keterangan                              |
-|---------------------|---------------------|-----------------------------------------|
-| `id`                | BigAutoField (PK)   | Primary key otomatis                    |
-| `nama_pelapor`      | CharField(150)      | Nama warga pelapor                      |
-| `foto`              | ImageField          | Foto asli kerusakan                     |
-| `foto_hasil_deteksi`| ImageField          | Foto anotasi YOLOv8 (opsional)          |
-| `jenis_kerusakan`   | CharField(choices)  | RETAK / LUBANG / DEGRADASI              |
-| `tingkat_keparahan` | CharField(choices)  | RINGAN / SEDANG / BERAT                 |
-| `latitude`          | DecimalField(10,7)  | Koordinat lintang                       |
-| `longitude`         | DecimalField(10,7)  | Koordinat bujur                         |
-| `alamat`            | TextField           | Alamat / keterangan lokasi              |
-| `status`            | CharField(choices)  | MENUNGGU / DIVERIFIKASI / DALAM_PERBAIKAN / SELESAI |
-| `created_at`        | DateTimeField       | Timestamp laporan dibuat (auto)         |
-| `updated_at`        | DateTimeField       | Timestamp terakhir diperbarui (auto)    |
+```text
+geoai_damageroad/
+├── ai_models/                  # Bobot model YOLOv8 (kerusakan_jalan.pt, tidak di-commit)
+│   └── README.md
+├── docs/
+│   └── screenshots/            # Slot screenshot aplikasi
+├── geoai_app/                  # Aplikasi utama Django
+│   ├── management/
+│   │   └── commands/
+│   │       ├── export_dataset.py
+│   │       └── seed_demo.py
+│   ├── migrations/             # File migrasi database
+│   ├── templates/              # Template HTML
+│   ├── admin.py
+│   ├── admin_views.py
+│   ├── api_urls.py
+│   ├── html_views.py
+│   ├── models.py
+│   ├── urls.py
+│   └── views.py
+├── geoai_project/              # Konfigurasi proyek Django
+│   ├── settings.py
+│   ├── urls.py
+│   └── wsgi.py
+├── logs/                       # File log aplikasi (dibuat otomatis saat startup)
+├── media/                      # Upload pengguna & hasil anotasi (tidak di-commit)
+├── static/                     # Aset statis
+├── .env.example                # Template variabel environment
+├── .gitignore
+├── manage.py
+└── requirements.txt
+```
 
 ---
 
-## Catatan AI (YOLOv8)
+## Catatan Keamanan & Mode Demo
 
-Saat ini `YOLO_USE_DUMMY=True` di `.env`. Sistem akan mengembalikan
-**respons placeholder** tanpa memerlukan model terlatih.
-
-Setelah training selesai:
-1. Simpan model ke `ai_models/kerusakan_jalan.pt`
-2. Set `YOLO_USE_DUMMY=False` di `.env`
-3. Set `YOLO_MODEL_PATH=ai_models/kerusakan_jalan.pt`
-4. Restart server
+- Pada [`geoai_project/settings.py`](geoai_project/settings.py), `REST_FRAMEWORK['DEFAULT_PERMISSION_CLASSES']` saat ini menggunakan `rest_framework.permissions.AllowAny` untuk memudahkan pengujian/mode demo. Untuk penggunaan produksi (*production*), ubah menjadi `rest_framework.permissions.IsAuthenticated` dan pastikan seluruh endpoint sensitif terlindungi autentikasi.
+- Pastikan `DEBUG=False` serta `SECRET_KEY` yang kuat dan unik diatur di `.env` sebelum deployment.
 
 ---
 
-## Fitur 1 — Ekspor Dataset Retraining (YOLOv8)
+## Pengembang
 
-Admin dapat mengekspor laporan yang sudah divalidasi menjadi dataset siap-pakai untuk retraining YOLOv8.
-
-### Cara Ekspor via Dashboard Admin
-
-1. Login ke `/admin-panel/dashboard/`
-2. Klik tombol **Unduh ZIP** pada panel "Ekspor Dataset Retraining YOLOv8"
-3. File ZIP akan terunduh otomatis
-
-### Cara Ekspor via Management Command
-
-```bash
-# Tampilkan statistik tanpa menulis file
-python manage.py export_dataset --dry-run
-
-# Ekspor ke folder default (BASE_DIR/exports/yolo_dataset/)
-python manage.py export_dataset
-
-# Ekspor ke folder kustom + buat ZIP otomatis
-python manage.py export_dataset --output /path/ke/folder --zip
-```
-
-### Struktur ZIP yang Dihasilkan
-
-```
-dataset_yolo/
-├── images/
-│   ├── 1.jpg       # foto asli laporan id=1
-│   ├── 2.jpg
-│   └── ...
-├── labels/
-│   ├── 1.txt       # format YOLOv8: class_id x_center y_center width height
-│   ├── 2.txt
-│   └── ...
-└── data.yaml       # konfigurasi kelas untuk yolo train
-```
-
-### Format Label (.txt)
-
-Setiap baris dalam file `.txt` berformat YOLOv8 standar (koordinat ternormalisasi 0–1):
-
-```
-<class_id> <x_center> <y_center> <width> <height>
-```
-
-| class_id | Jenis Kerusakan |
-|----------|-----------------|
-| 0        | Retak           |
-| 1        | Lubang          |
-| 2        | Degradasi Permukaan |
-
-- Laporan dengan `validasi_ai = KOREKSI` → gunakan `jenis_koreksi` sebagai label
-- Laporan dengan `validasi_ai = BENAR` → gunakan `jenis_kerusakan` dari AI
-- Laporan lama tanpa data bbox → menggunakan fallback full-image box (`0.5 0.5 1.0 1.0`)
-
-### Cara Melatih Ulang Model dengan Dataset Ini
-
-```bash
-# Ekstrak ZIP
-unzip dataset_yolo_20260615_120000.zip -d ./my_dataset/
-
-# Install ultralytics (jika belum)
-pip install ultralytics
-
-# Latih dari model pretrained YOLOv8n/s/m
-yolo train \
-  model=yolov8n.pt \
-  data=my_dataset/dataset_yolo/data.yaml \
-  epochs=100 \
-  imgsz=640 \
-  project=runs/train \
-  name=kerusakan_jalan_v2
-
-# Model terbaik tersimpan di:
-# runs/train/kerusakan_jalan_v2/weights/best.pt
-
-# Salin ke project dan aktifkan
-cp runs/train/kerusakan_jalan_v2/weights/best.pt ai_models/kerusakan_jalan.pt
-# Set YOLO_USE_DUMMY=False di .env lalu restart server
-```
-
-### Rollback Fitur 1
-
-Jika fitur ini ingin dinonaktifkan:
-1. Hapus endpoint `admin/export-dataset/` dari `geoai_app/api_urls.py`
-2. Hapus fungsi `admin_export_dataset()` dari `geoai_app/views.py`
-3. Hapus tombol ekspor dari `admin_dashboard.html`
-4. Rollback migration: `python manage.py migrate geoai_app 0006` (menghapus field `deteksi_boxes`)
+**Lutfi Ardiananto**
+Program Studi Sistem Informasi — Universitas Musamus

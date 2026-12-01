@@ -1,0 +1,614 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Laporkan — GeoAI Merauke{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+    /* ── Step wiring ── */
+    .step-content { display: none; }
+    .step-content.active { display: block; }
+    #drop-zone { transition: border-color 0.2s, background 0.2s; }
+    #drop-zone.dragover { border-color: #1e3a5f !important; background: #e8eef6 !important; }
+    .step-connector { height: 2px; flex: 1; background: #e2e8f0; transition: background 0.4s; }
+    .step-connector.done { background: #1e3a5f; }
+    .step-circle {
+        width: 36px; height: 36px; border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        font-weight: 700; font-size: 14px; transition: all 0.3s; flex-shrink: 0;
+        border: 2px solid #e2e8f0; background: white; color: #94a3b8;
+    }
+    .step-circle.active { background: #1e3a5f; border-color: #1e3a5f; color: white; box-shadow: 0 0 0 4px rgba(30,58,95,0.15); }
+    .step-circle.done   { background: #1e3a5f; border-color: #1e3a5f; color: white; }
+
+    /* ── Tab switch (Upload / Kamera) ── */
+    .input-tab {
+        flex: 1; padding: 8px 4px; border-radius: 10px; font-size: 13px; font-weight: 600;
+        border: none; background: transparent; color: #94a3b8; cursor: pointer;
+        transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .input-tab.active { background: white; color: #1e3a5f; box-shadow: 0 1px 6px rgba(0,0,0,0.1); }
+
+    /* ── Camera UI ── */
+    #camera-section { display: none; }
+    #camera-section.active { display: block; }
+    #upload-section { display: block; }
+    #upload-section.hidden-section { display: none; }
+
+    #video-preview {
+        width: 100%; border-radius: 16px; background: #0f172a;
+        display: block; object-fit: cover;
+        min-height: 220px; max-height: 360px;
+    }
+    #camera-canvas { display: none; }
+
+    /* Countdown overlay */
+    #countdown-overlay {
+        display: none; position: absolute; inset: 0;
+        border-radius: 16px; background: rgba(0,0,0,0.45);
+        align-items: center; justify-content: center;
+        font-size: 72px; font-weight: 900; color: white;
+        text-shadow: 0 2px 16px rgba(0,0,0,0.5);
+        z-index: 10;
+    }
+    #countdown-overlay.show { display: flex; }
+
+    /* Flash effect */
+    #camera-flash {
+        display: none; position: absolute; inset: 0;
+        border-radius: 16px; background: white; z-index: 11;
+        pointer-events: none;
+    }
+    #camera-flash.flash { display: block; animation: flashAnim 0.35s ease forwards; }
+    @keyframes flashAnim { 0%{opacity:0.9} 100%{opacity:0} }
+
+    /* Camera captured preview */
+    #cam-captured-wrap { display: none; }
+    #cam-captured-wrap.show { display: block; }
+
+    /* ── AI loading & animations ── */
+    @keyframes scaleIn { from{transform:scale(0);opacity:0} to{transform:scale(1);opacity:1} }
+    @keyframes drawCheck { from{stroke-dashoffset:100} to{stroke-dashoffset:0} }
+    @keyframes pulseRing { 0%{transform:scale(0.8);opacity:0.8} 100%{transform:scale(1.6);opacity:0} }
+    .success-circle { animation: scaleIn 0.5s cubic-bezier(0.175,0.885,0.32,1.275) forwards; }
+    .success-check { stroke-dasharray:100; stroke-dashoffset:100; animation: drawCheck 0.5s 0.4s ease forwards; }
+    .pulse-ring { animation: pulseRing 1.4s ease-out infinite; }
+    #map-preview { z-index: 1; }
+    
+    #ai-loading { display:none; position:fixed; inset:0; background:rgba(255,255,255,0.93); z-index:50; align-items:center; justify-content:center; flex-direction:column; gap:16px; }
+    #ai-loading.show { display:flex; }
+
+    /* Camera controls */
+    .cam-btn {
+        border: none; border-radius: 12px; font-weight: 700; font-size: 13px;
+        cursor: pointer; transition: all 0.18s; display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .cam-btn:active { transform: scale(0.95); }
+
+    #btn-capture {
+        width: 64px; height: 64px; border-radius: 50%; padding: 0; background: white; border: 4px solid #1e3a5f;
+        box-shadow: 0 0 0 3px white, 0 0 0 6px #1e3a5f; transition: all 0.15s; margin: 0 auto;
+    }
+    #btn-capture:active { transform: scale(0.9); box-shadow: 0 0 0 2px white, 0 0 0 4px #1e3a5f; }
+    #btn-capture .inner { width: 44px; height: 44px; border-radius: 50%; background: #1e3a5f; margin: 0 auto; }
+
+    /* ── Toast Notification Kustom ── */
+    #custom-toast {
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        transform: translateX(-50%) translateY(-100%);
+        opacity: 0;
+        z-index: 9999;
+        transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        pointer-events: none;
+    }
+    #custom-toast.show {
+        transform: translateX(-50%) translateY(0);
+        opacity: 1;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="custom-toast" class="flex items-center w-full max-w-sm p-4 space-x-3 text-white bg-red-500 rounded-xl shadow-lg border border-red-600">
+    <div class="inline-flex items-center justify-center flex-shrink-0 w-8 h-8 bg-red-600 rounded-lg">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+    </div>
+    <div class="text-sm font-semibold" id="toast-message">Pesan peringatan di sini.</div>
+</div>
+
+<div class="min-h-screen bg-slate-50 pt-20 pb-16">
+<div class="max-w-2xl mx-auto px-4 sm:px-6">
+
+    <div class="text-center mb-8 pt-4">
+        <p class="text-xs font-semibold tracking-widest uppercase mb-2" style="color:#f59e0b;">Form Pelaporan</p>
+        <h1 class="font-display text-3xl font-bold" style="color:#1e3a5f;">Laporkan Kerusakan Jalan</h1>
+        <p class="text-slate-500 text-sm mt-2">Bantu pantau infrastruktur, AI kami akan menganalisis foto Anda.</p>
+    </div>
+
+    <div class="flex items-center mb-8 px-2">
+        <div class="flex flex-col items-center gap-1.5"><div class="step-circle active" id="circle-1">1</div><span class="text-xs font-medium hidden sm:block" style="color:#1e3a5f;">Upload Foto</span></div>
+        <div class="step-connector" id="conn-1-2"></div>
+        
+        <div class="flex flex-col items-center gap-1.5"><div class="step-circle" id="circle-2">2</div><span class="text-xs font-medium text-slate-400 hidden sm:block" id="label-2">Lokasi</span></div>
+        <div class="step-connector" id="conn-2-3"></div>
+        
+        <div class="flex flex-col items-center gap-1.5"><div class="step-circle" id="circle-3">3</div><span class="text-xs font-medium text-slate-400 hidden sm:block" id="label-3">Konfirmasi</span></div>
+        <div class="step-connector" id="conn-3-4"></div>
+        
+        <div class="flex flex-col items-center gap-1.5"><div class="step-circle" id="circle-4">4</div><span class="text-xs font-medium text-slate-400 hidden sm:block" id="label-4">Selesai</span></div>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow-md border border-slate-100 overflow-hidden">
+
+        <div class="step-content active p-6 sm:p-8" id="step-1">
+            <h2 class="font-display font-bold text-xl mb-1" style="color:#1e3a5f;">Foto Kerusakan Jalan</h2>
+            <p class="text-slate-500 text-sm mb-5">Upload foto atau gunakan kamera langsung.</p>
+
+            <div class="flex gap-1 p-1 rounded-xl mb-5" style="background:#f1f5f9;">
+                <button class="input-tab active" id="tab-upload" onclick="switchInputTab('upload')">Upload Foto</button>
+                <button class="input-tab" id="tab-camera" onclick="switchInputTab('camera')">Kamera Langsung</button>
+            </div>
+
+            <div id="upload-section">
+                <div id="drop-zone" class="relative border-2 border-dashed border-slate-300 rounded-2xl flex flex-col items-center justify-center cursor-pointer overflow-hidden" style="min-height:220px;">
+                    <div id="drop-placeholder" class="flex flex-col items-center gap-3 py-10 px-4 text-center">
+                        <div class="w-14 h-14 rounded-2xl flex items-center justify-center" style="background:#e8eef6;">
+                            <svg width="28" height="28" fill="none" viewBox="0 0 24 24" stroke="#1e3a5f" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        </div>
+                        <div><p class="font-semibold text-sm" style="color:#1e3a5f;">Drag & drop foto ke sini</p><p class="text-slate-400 text-xs mt-1">atau klik untuk memilih file</p></div>
+                    </div>
+                    <img id="foto-preview" class="hidden absolute inset-0 w-full h-full object-cover">
+                    <div id="preview-overlay" class="hidden absolute inset-0 flex flex-col items-end justify-start p-3" style="background:linear-gradient(to bottom,rgba(0,0,0,0.35) 0%,transparent 60%);">
+                        <button id="btn-ganti-foto" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style="background:rgba(0,0,0,0.5);">Ganti Foto</button>
+                    </div>
+                </div>
+                <input type="file" id="input-foto" accept=".jpg,.jpeg,.png,.webp" class="hidden">
+            </div>
+
+            <div id="camera-section">
+                <div id="cam-live-wrap" class="relative rounded-2xl overflow-hidden bg-slate-900 mb-4" style="min-height:220px;">
+                    <video id="video-preview" autoplay playsinline muted></video>
+                    <canvas id="camera-canvas"></canvas>
+                    <div id="countdown-overlay"></div>
+                    <div id="camera-flash"></div>
+                </div>
+                
+                <div class="grid grid-cols-3 items-center gap-2 mb-4 px-1">
+                    <div class="flex justify-start">
+                        <button id="btn-switch-cam" class="cam-btn px-3 py-2 sm:px-4 sm:py-2.5" style="background:#f1f5f9; color:#475569;" onclick="switchCamera()">
+                            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                            </svg>
+                            <span class="text-xs font-semibold whitespace-nowrap">Ganti Kamera</span>
+                        </button>
+                    </div>
+
+                    <div class="flex justify-center">
+                        <button id="btn-capture" onclick="capturePhoto()" title="Ambil foto">
+                            <div class="inner"></div>
+                        </button>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button id="btn-timer" class="cam-btn px-3 py-2 sm:px-4 sm:py-2.5" style="background:#f1f5f9; color:#475569;" onclick="toggleTimer()">
+                            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                            <span class="text-xs font-semibold whitespace-nowrap" id="timer-label">Timer Off</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="cam-captured-wrap" class="rounded-2xl overflow-hidden border-2 mb-3" style="border-color:#1e3a5f;">
+                    <div class="relative">
+                        <img id="cam-captured-img" class="w-full object-cover" style="max-height:220px;">
+                        <div class="absolute inset-0 flex flex-col items-end justify-start p-3"><button onclick="retakePhoto()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style="background:rgba(0,0,0,0.5);">📷 Ulangi</button></div>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="lanjutKeLokasi()" class="mt-6 w-full py-3.5 rounded-xl font-bold text-sm transition-all hover:-translate-y-0.5" style="background:#1e3a5f; color:white;">Lanjut ke Lokasi →</button>
+        </div>
+
+        <div class="step-content p-6 sm:p-8" id="step-2">
+            <h2 class="font-display font-bold text-xl mb-1" style="color:#1e3a5f;">Lokasi Kerusakan</h2>
+            <button id="btn-gps" class="w-full py-3 rounded-xl font-semibold text-sm mb-4 flex items-center justify-center gap-2" style="background:#1e3a5f; color:white;">📍 Gunakan GPS Otomatis</button>
+            <div id="gps-status" class="hidden text-xs text-center mb-3 py-2 rounded-lg">Mendeteksi lokasi…</div>
+            
+            <div class="rounded-2xl overflow-hidden border border-slate-200 mb-4" style="height:220px;"><div id="map-preview" style="height:100%;"></div></div>
+            
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <div><label class="text-xs font-semibold text-slate-500 block mb-1">Latitude</label><input type="text" id="input-lat" readonly placeholder="-8.4957" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50"></div>
+                <div><label class="text-xs font-semibold text-slate-500 block mb-1">Longitude</label><input type="text" id="input-lon" readonly placeholder="140.3930" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50"></div>
+            </div>
+            
+            <div class="mb-4"><label class="text-xs font-semibold text-slate-500 block mb-1">Alamat / Keterangan Lokasi</label><textarea id="input-alamat" rows="2" placeholder="Contoh: Jl. Mandala, dekat pertigaan..." class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 resize-none"></textarea></div>
+            <div class="mb-6"><label class="text-xs font-semibold text-slate-500 block mb-1">Nama Pelapor</label><input type="text" id="input-nama" placeholder="Nama Anda (Bisa Anonim)" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200"></div>
+            
+            <div class="flex gap-3">
+                <button onclick="goToStep(1)" class="flex-1 py-3 rounded-xl font-semibold text-sm border">← Kembali</button>
+                <button onclick="lanjutKeKonfirmasi()" class="px-8 py-3 rounded-xl font-bold text-sm transition-all" style="background:#1e3a5f; color:white; flex:2;">Lanjut ke Konfirmasi →</button>
+            </div>
+        </div>
+
+        <div class="step-content p-6 sm:p-8" id="step-3">
+            <h2 class="font-display font-bold text-xl mb-1" style="color:#1e3a5f;">Konfirmasi Laporan</h2>
+            <p class="text-slate-500 text-sm mb-6">Periksa kembali data Anda. AI akan menganalisis foto setelah Anda menekan tombol Kirim.</p>
+            
+            <div class="rounded-2xl border border-slate-100 overflow-hidden mb-6">
+                <div class="relative" style="height:160px; background:#f1f5f9;"><img id="konfirmasi-foto" class="w-full h-full object-cover"></div>
+                <div class="p-4 space-y-2">
+                    <div class="flex justify-between items-center py-2 border-b"><span class="text-xs text-slate-400">Koordinat (GIS)</span><span id="konfirmasi-koordinat" class="text-sm font-mono font-bold text-blue-600">—</span></div>
+                    <div class="flex justify-between items-start py-2 border-b"><span class="text-xs text-slate-400">Alamat Lengkap</span><span id="konfirmasi-alamat" class="text-sm text-right truncate w-48 font-semibold text-slate-700">—</span></div>
+                    <div class="flex justify-between items-center py-2"><span class="text-xs text-slate-400">Nama Pelapor</span><span id="konfirmasi-nama" class="text-sm font-semibold text-slate-700">Anonim</span></div>
+                </div>
+            </div>
+            
+            <button id="btn-kirim" class="w-full py-4 rounded-xl font-bold text-base flex items-center justify-center gap-2 mb-3" style="background:#f59e0b; color:#1e3a5f; box-shadow:0 4px 16px rgba(245,158,11,0.25);">🚀 Kirim & Analisis AI</button>
+            <button onclick="goToStep(2)" class="w-full py-3 text-sm font-semibold rounded-xl border transition-colors text-slate-500">← Kembali Edit</button>
+        </div>
+
+        <div class="step-content p-6 sm:p-8" id="step-4">
+            <div class="text-center mb-6">
+                <div class="relative w-20 h-20 mx-auto mb-4">
+                    <div class="absolute inset-0 rounded-full pulse-ring" style="background:#1e3a5f;"></div>
+                    <svg class="success-circle w-20 h-20" viewBox="0 0 96 96">
+                        <circle cx="48" cy="48" r="44" fill="#1e3a5f"/>
+                        <polyline class="success-check" points="28,50 42,64 68,34" fill="none" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <h2 class="font-display text-2xl font-bold mb-1" style="color:#1e3a5f;">Laporan Terkirim!</h2>
+                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full mb-2" style="background:#e8eef6;">
+                    <span class="text-xs text-slate-500">ID Laporan Anda:</span>
+                    <span id="success-id" class="font-bold font-mono" style="color:#1e3a5f;">#—</span>
+                </div>
+            </div>
+
+            <h3 class="font-bold text-sm mb-3 text-center" style="color:#1e3a5f;">Hasil Deteksi Kerusakan (YOLOv8)</h3>
+            <div class="rounded-2xl overflow-hidden bg-slate-100 mb-4" style="max-height:240px;">
+                <img id="foto-hasil" class="w-full object-contain" style="max-height:240px;">
+            </div>
+            
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                <div class="rounded-xl p-4 border text-center" style="background:#f8fafc; border-color:#e2e8f0;">
+                    <p class="text-xs text-slate-400 mb-2">Jenis Kerusakan</p>
+                    <span id="badge-jenis" class="inline-block px-3 py-1 rounded-full text-sm font-bold shadow-sm">—</span>
+                </div>
+                <div class="rounded-xl p-4 border text-center" style="background:#f8fafc; border-color:#e2e8f0;">
+                    <p class="text-xs text-slate-400 mb-2">Tingkat Keparahan</p>
+                    <span id="badge-keparahan" class="inline-block px-3 py-1 rounded-full text-sm font-bold shadow-sm">—</span>
+                </div>
+            </div>
+
+            <div class="flex gap-3 justify-center">
+                <a href="{% url 'peta' %}" class="flex-1 text-center px-6 py-3 rounded-xl font-bold text-sm text-white transition-all hover:-translate-y-0.5 shadow-md" style="background:#1e3a5f;">Lihat di Peta</a>
+                <button onclick="resetForm()" class="flex-1 px-6 py-3 rounded-xl font-semibold text-sm border hover:bg-slate-50 transition-colors">Buat Laporan Baru</button>
+            </div>
+        </div>
+
+    </div>
+</div>
+</div>
+
+<div id="ai-loading" role="status">
+    <div class="relative flex items-center justify-center" style="width:80px;height:80px;">
+        <div class="absolute inset-0 rounded-full pulse-ring" style="background:#1e3a5f;"></div>
+        <div class="rounded-full flex items-center justify-center" style="width:72px;height:72px;background:#1e3a5f;">
+            <svg width="32" height="32" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v3M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            </svg>
+        </div>
+    </div>
+    <div class="text-center mt-4">
+        <p class="font-semibold" style="color:#1e3a5f;">AI sedang menganalisis foto...</p>
+        <p class="text-sm text-slate-400 mt-1">Mengunggah koordinat & mendeteksi anomali aspal</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const state = { fotoFile: null, laporanId: null, hasilDeteksi: null, latitude: null, longitude: null };
+let previewMap = null, previewMarker = null;
+const MERAUKE = [-8.4957, 140.3930];
+
+const LABEL_JENIS = { LUBANG:'Lubang', RETAK:'Retak', DEGRADASI:'Degradasi' };
+const LABEL_KEPARAHAN = { RINGAN:'Ringan', SEDANG:'Sedang', BERAT:'Berat' };
+
+// ── FUNGSI TOAST NOTIFICATION ──
+function showToast(message) {
+    const toast = document.getElementById('custom-toast');
+    document.getElementById('toast-message').textContent = message;
+    
+    toast.classList.add('show');
+    
+    // Auto-hide setelah 3 detik
+    setTimeout(() => {
+        toast.classList.remove('show');
+    }, 3000);
+}
+
+// ── NAVIGASI WIZARD ──
+function goToStep(n) {
+    if (n !== 1) stopCamera();
+    document.querySelectorAll('.step-content').forEach(el => el.classList.remove('active'));
+    document.getElementById('step-' + n).classList.add('active');
+    
+    for (let i = 1; i <= 4; i++) {
+        const c = document.getElementById('circle-' + i);
+        c.classList.remove('active', 'done');
+        if (i < n) c.classList.add('done');
+        else if (i === n) c.classList.add('active');
+        const lbl = document.getElementById('label-' + i);
+        if (lbl) {
+            lbl.style.color = i <= n ? '#1e3a5f' : '#94a3b8';
+            lbl.style.fontWeight = i === n ? '600' : '400';
+        }
+    }
+    for (let i = 1; i <= 3; i++) {
+        document.getElementById('conn-' + i + '-' + (i + 1)).classList.toggle('done', i < n);
+    }
+    
+    if (n === 2) setTimeout(initPreviewMap, 150);
+    if (n === 3) updateKonfirmasi();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ── LOGIKA STEP 1 (FOTO) ──
+function switchInputTab(tab) {
+    if (tab === 'upload') {
+        document.getElementById('tab-upload').classList.add('active');
+        document.getElementById('tab-camera').classList.remove('active');
+        document.getElementById('upload-section').classList.remove('hidden-section');
+        document.getElementById('camera-section').classList.remove('active');
+        stopCamera();
+    } else {
+        document.getElementById('tab-camera').classList.add('active');
+        document.getElementById('tab-upload').classList.remove('active');
+        document.getElementById('camera-section').classList.add('active');
+        document.getElementById('upload-section').classList.add('hidden-section');
+        startCamera();
+    }
+}
+
+const dropZone = document.getElementById('drop-zone');
+const inputFoto = document.getElementById('input-foto');
+const fotoPreview = document.getElementById('foto-preview');
+
+dropZone.addEventListener('click', e => { if (e.target.id !== 'btn-ganti-foto') inputFoto.click(); });
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragover'); if (e.dataTransfer.files[0]) prosesFile(e.dataTransfer.files[0]); });
+inputFoto.addEventListener('change', () => { if (inputFoto.files[0]) prosesFile(inputFoto.files[0]); });
+
+function prosesFile(file) {
+    if (file.size > 10 * 1024 * 1024) { 
+        showToast('Ukuran file maksimal 10 MB!'); 
+        return; 
+    }
+    state.fotoFile = file;
+    const reader = new FileReader();
+    reader.onload = e => { fotoPreview.src = e.target.result; fotoPreview.classList.remove('hidden'); document.getElementById('drop-placeholder').classList.add('hidden'); document.getElementById('preview-overlay').classList.remove('hidden'); };
+    reader.readAsDataURL(file);
+}
+
+// Variabel untuk kamera
+let cameraStream = null;
+let facingMode = 'user'; // default ke kamera depan (laptop)
+let timerSeconds = 0; // Default diatur ke 0
+let isCapturing = false;
+let countdownHandle = null;
+
+const videoEl = document.getElementById('video-preview');
+const canvasEl = document.getElementById('camera-canvas');
+const capturedImg = document.getElementById('cam-captured-img');
+const capturedWrap = document.getElementById('cam-captured-wrap');
+
+async function startCamera() {
+    try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facingMode }, audio: false });
+        videoEl.srcObject = cameraStream;
+    } catch (err) { 
+        showToast('Kamera tidak terdeteksi atau izin ditolak.'); 
+    }
+}
+
+function stopCamera() { 
+    if (cameraStream) { 
+        cameraStream.getTracks().forEach(t => t.stop()); 
+        cameraStream = null; 
+    }
+    if (countdownHandle) {
+        clearInterval(countdownHandle);
+        countdownHandle = null;
+    }
+    document.getElementById('countdown-overlay').classList.remove('show');
+    isCapturing = false;
+}
+
+function switchCamera() {
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    stopCamera();
+    startCamera();
+}
+
+function toggleTimer() {
+    const cycles = [0, 3, 5];
+    const idx = cycles.indexOf(timerSeconds);
+    timerSeconds = cycles[(idx + 1) % cycles.length];
+    
+    const labelMap = { 0: 'Timer Off', 3: '3 dtk', 5: '5 dtk' };
+    document.getElementById('timer-label').textContent = labelMap[timerSeconds];
+    
+    const btn = document.getElementById('btn-timer');
+    btn.style.background = timerSeconds > 0 ? '#dbeafe' : '#f1f5f9';
+    btn.style.color = timerSeconds > 0 ? '#1d4ed8' : '#475569';
+}
+
+function capturePhoto() {
+    if (isCapturing || !cameraStream) return;
+    
+    if (timerSeconds > 0) {
+        isCapturing = true;
+        let remaining = timerSeconds;
+        const overlay = document.getElementById('countdown-overlay');
+        overlay.textContent = remaining;
+        overlay.classList.add('show');
+        
+        countdownHandle = setInterval(() => {
+            remaining--;
+            if (remaining <= 0) {
+                clearInterval(countdownHandle);
+                countdownHandle = null;
+                overlay.classList.remove('show');
+                doCapture();
+                isCapturing = false;
+            } else {
+                overlay.textContent = remaining;
+            }
+        }, 1000);
+    } else {
+        doCapture();
+    }
+}
+
+function doCapture() {
+    const ctx = canvasEl.getContext('2d');
+    canvasEl.width = videoEl.videoWidth || 640; 
+    canvasEl.height = videoEl.videoHeight || 480;
+    
+    // Mirror gambar jika menggunakan kamera depan
+    if (facingMode === 'user') {
+        ctx.translate(canvasEl.width, 0);
+        ctx.scale(-1, 1);
+    }
+    
+    ctx.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
+    
+    // Animasi kilat (flash)
+    const flashEl = document.getElementById('camera-flash');
+    flashEl.classList.remove('flash');
+    void flashEl.offsetWidth; // reset CSS animation
+    flashEl.classList.add('flash');
+
+    canvasEl.toBlob(blob => {
+        const file = new File([blob], "kamera.jpg", { type: 'image/jpeg' });
+        state.fotoFile = file;
+        capturedImg.src = URL.createObjectURL(blob);
+        capturedWrap.classList.add('show');
+    }, 'image/jpeg');
+}
+
+function retakePhoto() {
+    capturedWrap.classList.remove('show');
+    state.fotoFile = null;
+    if (!cameraStream) startCamera();
+}
+
+function lanjutKeLokasi() {
+    if (!state.fotoFile) { 
+        showToast("Mohon unggah atau jepret foto jalan rusak terlebih dahulu!"); 
+        return; 
+    }
+    goToStep(2);
+}
+
+// ── LOGIKA STEP 2 (LOKASI) ──
+function initPreviewMap() {
+    if (previewMap) { previewMap.invalidateSize(); return; }
+    previewMap = L.map('map-preview').setView(MERAUKE, 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(previewMap);
+    previewMap.on('click', e => setKoordinat(e.latlng.lat, e.latlng.lng));
+    if (state.latitude && state.longitude) setKoordinat(state.latitude, state.longitude);
+}
+
+function setKoordinat(lat, lng) {
+    state.latitude = lat; state.longitude = lng;
+    document.getElementById('input-lat').value = parseFloat(lat).toFixed(8);
+    document.getElementById('input-lon').value = parseFloat(lng).toFixed(8);
+    if (previewMarker) previewMap.removeLayer(previewMarker);
+    previewMarker = L.marker([lat, lng]).addTo(previewMap);
+    previewMap.setView([lat, lng], 17);
+}
+
+document.getElementById('btn-gps').addEventListener('click', () => {
+    navigator.geolocation.getCurrentPosition(pos => {
+        setKoordinat(pos.coords.latitude, pos.coords.longitude);
+    }, err => { 
+        showToast('Gagal mendeteksi GPS. Silakan tentukan manual dengan mengeklik peta.'); 
+    }, { enableHighAccuracy: true });
+});
+
+function lanjutKeKonfirmasi() {
+    if (!state.latitude || !state.longitude) { 
+        showToast("Mohon tandai lokasi kerusakan di peta terlebih dahulu!"); 
+        return; 
+    }
+    goToStep(3);
+}
+
+// ── LOGIKA STEP 3 & 4 (KONFIRMASI & FETCH AI) ──
+function updateKonfirmasi() {
+    document.getElementById('konfirmasi-foto').src = capturedImg.src || fotoPreview.src;
+    document.getElementById('konfirmasi-koordinat').textContent = parseFloat(state.latitude).toFixed(5) + ', ' + parseFloat(state.longitude).toFixed(5);
+    document.getElementById('konfirmasi-alamat').textContent = document.getElementById('input-alamat').value || '—';
+    document.getElementById('konfirmasi-nama').textContent = document.getElementById('input-nama').value || 'Anonim';
+}
+
+document.getElementById('btn-kirim').addEventListener('click', async () => {
+    const aiLoading = document.getElementById('ai-loading');
+    aiLoading.classList.add('show');
+    
+    try {
+        const fd = new FormData();
+        fd.append('foto', state.fotoFile);
+        fd.append('nama_pelapor', document.getElementById('input-nama').value || 'Anonim');
+        fd.append('latitude', state.latitude || MERAUKE[0]);
+        fd.append('longitude', state.longitude || MERAUKE[1]);
+        fd.append('alamat', document.getElementById('input-alamat').value || '');
+
+        const res = await fetch('/api/laporan/buat/', { method: 'POST', body: fd });
+        const data = await res.json();
+        
+        state.laporanId = data.laporan.id;
+        state.hasilDeteksi = data.hasil_deteksi;
+        
+        // Tampilkan Hasil AI di Langkah 4
+        const h = data.hasil_deteksi;
+        
+        // AMBIL URL FOTO HASIL ATAU FOTO ASLI SEBAGAI FALLBACK
+        let imageUrl = data.laporan.foto_hasil_url || data.laporan.foto_url;
+        
+        // TRIK ANTI-CACHE: Tambahkan parameter waktu (timestamp) di belakang URL
+        // Ini memaksa browser mengunduh ulang foto terbaru yang sudah ada bounding box-nya
+        document.getElementById('foto-hasil').src = imageUrl + '?t=' + new Date().getTime();
+        
+        const bj = document.getElementById('badge-jenis');
+        bj.textContent = LABEL_JENIS[h.jenis_kerusakan] || h.jenis_kerusakan;
+        bj.style.background = h.jenis_kerusakan === 'LUBANG' ? '#fef2f2' : (h.jenis_kerusakan === 'RETAK' ? '#fff7ed' : '#fefce8');
+        bj.style.color = h.jenis_kerusakan === 'LUBANG' ? '#dc2626' : (h.jenis_kerusakan === 'RETAK' ? '#ea580c' : '#ca8a04');
+
+        const bk = document.getElementById('badge-keparahan');
+        bk.textContent = LABEL_KEPARAHAN[h.tingkat_keparahan] || h.tingkat_keparahan;
+        bk.style.background = h.tingkat_keparahan === 'BERAT' ? '#fef2f2' : (h.tingkat_keparahan === 'SEDANG' ? '#fff7ed' : '#f0fdf4');
+        bk.style.color = h.tingkat_keparahan === 'BERAT' ? '#dc2626' : (h.tingkat_keparahan === 'SEDANG' ? '#c2410c' : '#16a34a');
+
+        document.getElementById('success-id').textContent = '#' + state.laporanId;
+        
+        aiLoading.classList.remove('show');
+        goToStep(4);
+    } catch (err) { 
+        aiLoading.classList.remove('show'); 
+        showToast('Gagal terhubung ke server AI. Periksa koneksi internet Anda.'); 
+    }
+});
+
+function resetForm() { window.location.reload(); }
+</script>
+{% endblock %}

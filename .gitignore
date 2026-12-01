@@ -1,0 +1,41 @@
+# Environment
+.env
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+venv/
+env/
+.venv/
+
+# Django
+*.log
+local_settings.py
+staticfiles/
+media/
+
+# Database
+*.sqlite3
+
+# AI model (file besar — simpan di cloud storage)
+ai_models/*.pt
+ai_models/*.onnx
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Tambahan
+mediahasil/
+logs/
+.claude/
+*.pt
+.env.*
+!.env.example
+Thumbs.db
+.DS_Store

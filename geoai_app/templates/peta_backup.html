@@ -1,0 +1,563 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Peta Kerusakan Jalan GeoAI Merauke{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+
+<style>
+    /* Layout fullscreen */
+    body { overflow: hidden; }
+    main { height: calc(100vh - 64px); margin-top: 64px; position: relative; }
+    #map { width: 100%; height: 100%; z-index: 1; }
+
+    /* ===== SIDEBAR ===== */
+    #sidebar {
+        position: absolute; top: 0; left: 0; height: 100%; width: 320px;
+        background: rgba(255,255,255,0.97); backdrop-filter: blur(8px);
+        z-index: 10; display: flex; flex-direction: column;
+        box-shadow: 4px 0 24px rgba(30,58,95,0.12); transition: transform 0.3s ease;
+    }
+    #sidebar.collapsed { transform: translateX(-320px); }
+
+    #sidebar-toggle {
+        position: absolute; top: 50%; right: -36px; transform: translateY(-50%);
+        width: 36px; height: 64px; background: white; border-radius: 0 8px 8px 0;
+        box-shadow: 4px 0 12px rgba(30,58,95,0.12); display: flex; align-items: center; justify-content: center;
+        cursor: pointer; z-index: 11; border: none; outline: none;
+    }
+
+    /* Scrollbar List Laporan & Filter */
+    .custom-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #1e3a5f #f1f5f9; }
+    .custom-scroll::-webkit-scrollbar { width: 4px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #1e3a5f; border-radius: 2px; }
+    
+    #laporan-list { flex: 1; }
+
+    .laporan-card.active { border-left: 3px solid #f59e0b !important; background: #fffbeb !important; }
+
+    /* ===== POPUP LEAFLET ===== */
+    .leaflet-popup-content-wrapper { border-radius: 12px !important; padding: 0 !important; overflow: hidden; box-shadow: 0 8px 32px rgba(30,58,95,0.18) !important; min-width: 220px; }
+    .leaflet-popup-content { margin: 0 !important; width: auto !important; }
+    .leaflet-popup-tip { background: white !important; }
+
+    /* ===== FAB ===== */
+    #fab-lokasi { position: absolute; bottom: 2rem; right: 1.5rem; z-index: 10; }
+    #map-loading { position: absolute; inset: 0; background: rgba(255,255,255,0.75); z-index: 20; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+
+    /* Checkbox kustom simpel */
+    input[type="checkbox"] { accent-color: #1e3a5f; cursor: pointer; }
+
+    /* ===== MOBILE RESPONSIVE ===== */
+    @media (max-width: 640px) {
+        #sidebar { width: 85%; max-width: 320px; }
+        #sidebar.collapsed { transform: translateX(-100%); }
+        #fab-lokasi { bottom: 5rem; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="position:relative; height:100%; width:100%;">
+
+    <div id="map"></div>
+
+    <div id="map-loading">
+        <div class="flex flex-col items-center gap-3">
+            <div class="w-10 h-10 border-4 border-navy-200 border-t-navy-700 rounded-full animate-spin" style="border-color:#c5d3e8; border-top-color:#1e3a5f;"></div>
+            <p class="text-sm font-medium" style="color:#1e3a5f;">Memuat data laporan…</p>
+        </div>
+    </div>
+
+    <div id="sidebar">
+
+        <button id="sidebar-toggle" title="Sembunyikan/tampilkan panel" aria-label="Toggle sidebar">
+            <svg id="toggle-icon" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#1e3a5f" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+
+        <div class="px-4 py-4 border-b border-slate-100" style="flex-shrink:0;">
+            <div class="flex items-center justify-between mb-1">
+                <h2 class="font-display font-bold text-navy-700 text-base" style="color:#1e3a5f;">Peta Kerusakan Jalan</h2>
+                <span id="total-badge" class="text-xs font-semibold px-2 py-0.5 rounded-full" style="background:#1e3a5f; color:white;">0</span>
+            </div>
+            <p class="text-xs text-slate-400">Kota Merauke — data real-time</p>
+        </div>
+
+        <div class="px-5 py-3 border-b border-slate-100 flex-shrink-0 custom-scroll" style="max-height: 40vh;">
+            
+            <div class="flex items-center justify-between mb-4 mt-1">
+                <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Filter Kategori</p>
+                <button id="btn-reset" class="text-[10px] font-bold text-white bg-slate-400 px-3 py-1 rounded-full hover:bg-slate-500 transition-colors shadow-sm">Reset</button>
+            </div>
+
+            <div class="mb-2">
+                <button class="w-full flex justify-between items-center py-2 group" onclick="toggleFilter('filter-jenis-content', 'icon-jenis')">
+                    <span class="text-[11px] font-bold text-navy-700 uppercase tracking-wide group-hover:text-gold-500 transition-colors">Jenis Kerusakan</span>
+                    <svg id="icon-jenis" class="w-4 h-4 text-slate-400 transition-transform transform rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div id="filter-jenis-content" class="py-1 space-y-2.5">
+                    <label class="flex items-center gap-3 cursor-pointer group/lbl">
+                        <input type="checkbox" value="LUBANG" class="filter-chk filter-chk-jenis w-4 h-4 rounded border-slate-300">
+                        <span class="text-sm text-slate-600 group-hover/lbl:text-navy-700 transition-colors">Lubang</span>
+                    </label>
+                    <label class="flex items-center gap-3 cursor-pointer group/lbl">
+                        <input type="checkbox" value="RETAK" class="filter-chk filter-chk-jenis w-4 h-4 rounded border-slate-300">
+                        <span class="text-sm text-slate-600 group-hover/lbl:text-navy-700 transition-colors">Retak</span>
+                    </label>
+                    <label class="flex items-center gap-3 cursor-pointer group/lbl">
+                        <input type="checkbox" value="DEGRADASI" class="filter-chk filter-chk-jenis w-4 h-4 rounded border-slate-300">
+                        <span class="text-sm text-slate-600 group-hover/lbl:text-navy-700 transition-colors">Degradasi</span>
+                    </label>
+                </div>
+            </div>
+            
+            <div class="w-full h-px bg-slate-100 my-2"></div>
+
+            <div class="mb-2">
+                <button class="w-full flex justify-between items-center py-2 group" onclick="toggleFilter('filter-keparahan-content', 'icon-keparahan')">
+                    <span class="text-[11px] font-bold text-navy-700 uppercase tracking-wide group-hover:text-gold-500 transition-colors">Tingkat Keparahan</span>
+                    <svg id="icon-keparahan" class="w-4 h-4 text-slate-400 transition-transform transform rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div id="filter-keparahan-content" class="py-1 space-y-2.5">
+                    <label class="flex items-center gap-3 cursor-pointer group/lbl">
+                        <input type="checkbox" value="RINGAN" class="filter-chk filter-chk-keparahan w-4 h-4 rounded border-slate-300">
+                        <span class="text-sm text-slate-600 group-hover/lbl:text-navy-700 transition-colors">Ringan</span>
+                    </label>
+                    <label class="flex items-center gap-3 cursor-pointer group/lbl">
+                        <input type="checkbox" value="SEDANG" class="filter-chk filter-chk-keparahan w-4 h-4 rounded border-slate-300">
+                        <span class="text-sm text-slate-600 group-hover/lbl:text-navy-700 transition-colors">Sedang</span>
+                    </label>
+                    <label class="flex items-center gap-3 cursor-pointer group/lbl">
+                        <input type="checkbox" value="BERAT" class="filter-chk filter-chk-keparahan w-4 h-4 rounded border-slate-300">
+                        <span class="text-sm text-slate-600 group-hover/lbl:text-navy-700 transition-colors">Berat</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="w-full h-px bg-slate-100 my-2"></div>
+
+            <div class="mb-2">
+                <button class="w-full flex justify-between items-center py-2 group" onclick="toggleFilter('filter-status-content', 'icon-status')">
+                    <span class="text-[11px] font-bold text-navy-700 uppercase tracking-wide group-hover:text-gold-500 transition-colors">Status Penanganan</span>
+                    <svg id="icon-status" class="w-4 h-4 text-slate-400 transition-transform transform rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div id="filter-status-content" class="py-1 space-y-2.5">
+                    <label class="flex items-center gap-3 cursor-pointer group/lbl">
+                        <input type="checkbox" value="MENUNGGU" class="filter-chk filter-chk-status w-4 h-4 rounded border-slate-300">
+                        <span class="text-sm text-slate-600 group-hover/lbl:text-navy-700 transition-colors">Menunggu Verifikasi</span>
+                    </label>
+                    <label class="flex items-center gap-3 cursor-pointer group/lbl">
+                        <input type="checkbox" value="DIVERIFIKASI" class="filter-chk filter-chk-status w-4 h-4 rounded border-slate-300">
+                        <span class="text-sm text-slate-600 group-hover/lbl:text-navy-700 transition-colors">Terverifikasi</span>
+                    </label>
+                    <label class="flex items-center gap-3 cursor-pointer group/lbl">
+                        <input type="checkbox" value="DALAM_PERBAIKAN" class="filter-chk filter-chk-status w-4 h-4 rounded border-slate-300">
+                        <span class="text-sm text-slate-600 group-hover/lbl:text-navy-700 transition-colors">Dalam Perbaikan</span>
+                    </label>
+                    <label class="flex items-center gap-3 cursor-pointer group/lbl">
+                        <input type="checkbox" value="SELESAI" class="filter-chk filter-chk-status w-4 h-4 rounded border-slate-300">
+                        <span class="text-sm text-slate-600 group-hover/lbl:text-navy-700 transition-colors">Selesai Ditangani</span>
+                    </label>
+                </div>
+            </div>
+
+        </div>
+        <div id="laporan-list" class="px-3 py-2 custom-scroll">
+            <div id="list-loading" class="flex items-center justify-center py-8 gap-2">
+                <div class="w-4 h-4 border-2 border-slate-300 border-t-navy-700 rounded-full animate-spin" style="border-top-color:#1e3a5f;"></div>
+                <span class="text-xs text-slate-400">Memuat…</span>
+            </div>
+            <div id="list-empty" class="hidden text-center py-8">
+                <p class="text-xs text-slate-400">Tidak ada laporan ditemukan</p>
+            </div>
+            <div id="list-items"></div>
+        </div>
+
+    </div>
+
+    <div id="fab-lokasi">
+        <button id="btn-lokasi" class="flex items-center gap-2 px-4 py-3 rounded-2xl font-semibold text-sm shadow-lg transition-all duration-200 hover:-translate-y-0.5" style="background:#1e3a5f; color:white; box-shadow:0 4px 20px rgba(30,58,95,0.35);">
+            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            Lokasi Saya
+        </button>
+    </div>
+
+</div>
+
+<div id="tracking-modal" class="fixed inset-0 z-[9999] hidden items-center justify-center p-4 sm:p-0">
+    <div class="absolute inset-0 bg-navy-900/80 backdrop-blur-sm transition-opacity opacity-0" id="tracking-overlay" onclick="tutupTracking()"></div>
+    
+    <div class="relative bg-white rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden transform scale-95 opacity-0 transition-all duration-300" id="tracking-box">
+        <div class="bg-navy-700 px-6 py-5 flex justify-between items-center">
+            <h3 class="font-display font-bold text-lg text-white flex items-center gap-2">
+                <svg class="w-5 h-5 text-gold-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                Riwayat Penanganan
+            </h3>
+            <button onclick="tutupTracking()" class="text-white/50 hover:text-white transition-colors">
+                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+
+        <div class="p-6 sm:p-8">
+            <div class="flex justify-between items-start mb-6">
+                <div>
+                    <p class="text-xs text-slate-400 font-semibold uppercase tracking-wider mb-1">Status Saat Ini</p>
+                    <h4 id="track-status" class="text-xl font-display font-bold text-navy-700">—</h4>
+                </div>
+                <div class="text-right">
+                    <span id="track-jenis" class="px-3 py-1 bg-slate-100 text-slate-600 text-xs font-bold rounded-full block mb-1">—</span>
+                    <span id="track-id" class="text-xs text-slate-400 font-mono">ID: #—</span>
+                </div>
+            </div>
+
+            <div class="relative pl-4 space-y-6 before:absolute before:inset-y-2 before:left-[19px] before:w-0.5 before:bg-slate-100">
+                
+                <div class="relative z-10 flex items-start gap-4">
+                    <div class="w-6 h-6 rounded-full bg-green-500 border-4 border-white flex-shrink-0 mt-0.5 flex items-center justify-center shadow-sm"></div>
+                    <div>
+                        <h5 class="text-sm font-bold text-slate-800">Laporan Diterima</h5>
+                        <p class="text-xs text-slate-500 mt-0.5" id="track-tgl">Tanggal masuk</p>
+                    </div>
+                </div>
+
+                <div class="relative z-10 flex items-start gap-4" id="step-verifikasi">
+                    <div class="w-6 h-6 rounded-full bg-slate-200 border-4 border-white flex-shrink-0 mt-0.5" id="icon-verifikasi"></div>
+                    <div>
+                        <h5 class="text-sm font-bold text-slate-400" id="title-verifikasi">Diverifikasi Admin</h5>
+                        <p class="text-xs text-slate-400 mt-0.5">Sedang ditinjau kebenarannya</p>
+                    </div>
+                </div>
+
+                <div class="relative z-10 flex items-start gap-4" id="step-perbaikan">
+                    <div class="w-6 h-6 rounded-full bg-slate-200 border-4 border-white flex-shrink-0 mt-0.5" id="icon-perbaikan"></div>
+                    <div>
+                        <h5 class="text-sm font-bold text-slate-400" id="title-perbaikan">Dalam Perbaikan</h5>
+                        <p class="text-xs text-slate-400 mt-0.5">Dinas PU sedang mengerjakan perbaikan jalan</p>
+                    </div>
+                </div>
+
+                <div class="relative z-10 flex items-start gap-4" id="step-selesai">
+                    <div class="w-6 h-6 rounded-full bg-slate-200 border-4 border-white flex-shrink-0 mt-0.5" id="icon-selesai"></div>
+                    <div>
+                        <h5 class="text-sm font-bold text-slate-400" id="title-selesai">Selesai Ditangani</h5>
+                        <p class="text-xs text-slate-400 mt-0.5">Jalan kembali mulus dan aman dilalui</p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+<script>
+const MERAUKE_CENTER = [-8.4957, 140.3930];
+const ZOOM_DEFAULT   = 13;
+const ZOOM_MARKER    = 17;
+const REFRESH_MS     = 60000;
+
+const WARNA = { LUBANG: '#ef4444', RETAK: '#f97316', DEGRADASI: '#eab308', DEFAULT: '#94a3b8' };
+const LABEL_JENIS = { LUBANG: 'Lubang', RETAK: 'Retak', DEGRADASI: 'Degradasi' };
+const LABEL_KEPARAHAN = { RINGAN: 'Ringan', SEDANG: 'Sedang', BERAT: 'Berat' };
+const LABEL_STATUS = { MENUNGGU: 'Menunggu', DIVERIFIKASI: 'Diverifikasi', DALAM_PERBAIKAN: 'Dalam Perbaikan', SELESAI: 'Selesai' };
+
+const map = L.map('map', { center: MERAUKE_CENTER, zoom: ZOOM_DEFAULT, zoomControl: false });
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+const clusterGroup = L.markerClusterGroup({
+    chunkedLoading: true, maxClusterRadius: 40, spiderfyOnMaxZoom: true, spiderfyDistanceMultiplier: 2,
+    iconCreateFunction: (cluster) => {
+        const count = cluster.getChildCount();
+        return L.divIcon({
+            html: `<div style="width:40px; height:40px; border-radius:50%; background:#1e3a5f; color:white; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; border:3px solid white; box-shadow:0 2px 8px rgba(30,58,95,0.35);">${count}</div>`,
+            className: '', iconSize: [40, 40], iconAnchor: [20, 20],
+        });
+    },
+});
+map.addLayer(clusterGroup);
+
+let semuaLaporan = [];
+let markerMap    = {};
+let userMarker   = null;
+
+// =============================================================================
+// UI: SIDEBAR AUTO-COLLAPSE (MOBILE FIX)
+// =============================================================================
+const sidebar = document.getElementById('sidebar');
+const toggleIcon = document.getElementById('toggle-icon');
+let sidebarOpen = window.innerWidth > 640; 
+if (!sidebarOpen) {
+    sidebar.classList.add('collapsed');
+    toggleIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>';
+}
+
+document.getElementById('sidebar-toggle').addEventListener('click', () => {
+    sidebarOpen = !sidebarOpen;
+    sidebar.classList.toggle('collapsed', !sidebarOpen);
+    toggleIcon.innerHTML = sidebarOpen
+        ? '<path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>'
+        : '<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>';
+    setTimeout(() => map.invalidateSize(), 300);
+});
+
+// =============================================================================
+// FUNGSI ACCORDION & LOGIKA FILTER BARU (CHECKBOXES)
+// =============================================================================
+
+function toggleFilter(contentId, iconId) {
+    const content = document.getElementById(contentId);
+    const icon = document.getElementById(iconId);
+    
+    content.classList.toggle('hidden');
+    if(content.classList.contains('hidden')) {
+        icon.classList.remove('rotate-180');
+        icon.classList.add('rotate-0');
+    } else {
+        icon.classList.remove('rotate-0');
+        icon.classList.add('rotate-180');
+    }
+}
+
+function filterData() {
+    // Ambil semua value dari checkbox yang terceklis, dikelompokkan per kategori
+    const checkedJenis = Array.from(document.querySelectorAll('.filter-chk-jenis:checked')).map(cb => cb.value);
+    const checkedKeparahan = Array.from(document.querySelectorAll('.filter-chk-keparahan:checked')).map(cb => cb.value);
+    const checkedStatus = Array.from(document.querySelectorAll('.filter-chk-status:checked')).map(cb => cb.value);
+
+    const filtered = semuaLaporan.filter(lap => {
+        // Logika: Jika ada opsi yang terceklis di sebuah kategori, pastikan data cocok dgn salah satu opsi.
+        // Jika tidak ada opsi terceklis sama sekali di kategori itu, berarti "Semua" lolos.
+        if (checkedJenis.length > 0 && !checkedJenis.includes(lap.jenis_kerusakan)) return false;
+        if (checkedKeparahan.length > 0 && !checkedKeparahan.includes(lap.tingkat_keparahan)) return false;
+        if (checkedStatus.length > 0 && !checkedStatus.includes(lap.status)) return false;
+        return true;
+    });
+
+    renderData(filtered);
+}
+
+// Pasang Event Listener ke semua checkbox filter
+document.querySelectorAll('.filter-chk').forEach(chk => {
+    chk.addEventListener('change', filterData);
+});
+
+// Pasang Event Listener untuk tombol Reset
+document.getElementById('btn-reset').addEventListener('click', () => {
+    document.querySelectorAll('.filter-chk').forEach(chk => chk.checked = false);
+    filterData(); // Render ulang dengan kondisi semua un-checked
+});
+
+
+// =============================================================================
+// FUNGSI MARKER, POPUP, DAN CARD 
+// =============================================================================
+function buatIkon(jenis) {
+    const warna = WARNA[jenis] || WARNA.DEFAULT;
+    return L.divIcon({
+        html: `<div style="width:32px; height:32px; border-radius:50% 50% 50% 0; transform:rotate(-45deg); background:${warna}; border:3px solid white; box-shadow:0 3px 10px rgba(0,0,0,0.25); display:flex; align-items:center; justify-content:center;"><span style="transform:rotate(45deg); font-size:12px; line-height:1;">${ jenis === 'LUBANG' ? '⚠' : jenis === 'RETAK' ? '⚡' : '↓' }</span></div>`,
+        className: '', iconSize: [32, 42], iconAnchor: [16, 42], popupAnchor:[0, -44],
+    });
+}
+
+function buatPopup(laporan) {
+    const warna = WARNA[laporan.jenis_kerusakan] || WARNA.DEFAULT;
+    const tgl = new Date(laporan.created_at).toLocaleDateString('id-ID', {day:'numeric', month:'short', year:'numeric'});
+    const foto = laporan.foto_url ? `<img src="${laporan.foto_url}" alt="Foto kerusakan" style="width:100%;height:120px;object-fit:cover;">` : `<div style="width:100%;height:80px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;"><span style="color:#94a3b8;font-size:12px;">Tidak ada foto</span></div>`;
+    
+    return `<div style="min-width:220px; max-width:260px; font-family:sans-serif;">
+        ${foto}
+        <div style="padding:12px;">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">
+                <span style="width:10px;height:10px;border-radius:50%;background:${warna};flex-shrink:0;"></span>
+                <strong style="font-size:13px;color:#1e3a5f;">${LABEL_JENIS[laporan.jenis_kerusakan] || 'Belum terdeteksi'}</strong>
+            </div>
+            <table style="width:100%;font-size:11px;border-collapse:collapse;margin-bottom:8px;">
+                <tr><td style="color:#94a3b8;padding:2px 0;">Keparahan</td><td style="color:#334155;text-align:right;">${LABEL_KEPARAHAN[laporan.tingkat_keparahan] || '—'}</td></tr>
+                <tr><td style="color:#94a3b8;padding:2px 0;">Pelapor</td><td style="color:#334155;text-align:right;">${laporan.nama_pelapor || '—'}</td></tr>
+                <tr><td style="color:#94a3b8;padding:2px 0;">Tanggal</td><td style="color:#334155;text-align:right;">${tgl}</td></tr>
+            </table>
+            <span style="display:inline-block; font-size:10px; font-weight:600; padding:3px 10px; border-radius:20px; ${laporan.status === 'MENUNGGU' ? 'background:#f1f5f9;color:#475569;' : laporan.status === 'DIVERIFIKASI' ? 'background:#dbeafe;color:#1e40af;' : laporan.status === 'DALAM_PERBAIKAN' ? 'background:#fef3c7;color:#92400e;' : 'background:#dcfce7;color:#166534;'}">${LABEL_STATUS[laporan.status] || laporan.status}</span>
+            
+            <button onclick="bukaTracking(${laporan.id})" style="width:100%; margin-top:12px; padding:8px; background:#f59e0b; color:#1e3a5f; border:none; border-radius:8px; font-weight:700; font-size:11px; cursor:pointer; transition:0.2s;">Lihat Riwayat Penanganan</button>
+        </div>
+    </div>`;
+}
+
+function buatCard(laporan) {
+    const warna = WARNA[laporan.jenis_kerusakan] || WARNA.DEFAULT;
+    const tgl = new Date(laporan.created_at).toLocaleDateString('id-ID', {day:'numeric', month:'short', year:'numeric'});
+    const div = document.createElement('div');
+    
+    div.className = 'laporan-card cursor-pointer rounded-xl p-3 mb-2 border border-slate-100 hover:border-slate-300 transition-all bg-white';
+    div.style.borderLeft = `3px solid ${warna}`;
+    div.dataset.id = laporan.id;
+    
+    div.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div style="flex:1;min-width:0;">
+                <p style="font-size:13px;font-weight:600;color:#1e3a5f;margin:0 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                    ${LABEL_JENIS[laporan.jenis_kerusakan] || 'Belum terdeteksi'} ${laporan.tingkat_keparahan ? `· ${LABEL_KEPARAHAN[laporan.tingkat_keparahan]}` : ''}
+                </p>
+                <p style="font-size:11px;color:#94a3b8;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                    ${laporan.alamat || `${parseFloat(laporan.latitude).toFixed(5)}, ${parseFloat(laporan.longitude).toFixed(5)}`}
+                </p>
+            </div>
+            <span style="flex-shrink:0; font-size:10px; font-weight:600; padding:2px 8px; border-radius:20px; white-space:nowrap; ${laporan.status === 'MENUNGGU' ? 'background:#f1f5f9;color:#475569;' : laporan.status === 'DIVERIFIKASI' ? 'background:#dbeafe;color:#1e40af;' : laporan.status === 'DALAM_PERBAIKAN' ? 'background:#fef3c7;color:#92400e;' : 'background:#dcfce7;color:#166534;'}">${LABEL_STATUS[laporan.status] || laporan.status}</span>
+        </div>
+        <p style="font-size:10px;color:#cbd5e1;margin:4px 0 0;">${tgl}</p>
+    `;
+    div.addEventListener('click', () => zoomKeMarker(laporan.id));
+    return div;
+}
+
+// =============================================================================
+// MODAL TIMELINE TRACKING LOGIC
+// =============================================================================
+function bukaTracking(id) {
+    const laporan = semuaLaporan.find(l => l.id === id);
+    if (!laporan) return;
+
+    document.getElementById('track-id').textContent = `ID: #${laporan.id}`;
+    document.getElementById('track-status').textContent = LABEL_STATUS[laporan.status] || laporan.status;
+    document.getElementById('track-jenis').textContent = LABEL_JENIS[laporan.jenis_kerusakan] || 'Kerusakan';
+    
+    const tgl = new Date(laporan.created_at).toLocaleDateString('id-ID', {day:'numeric', month:'long', year:'numeric', hour:'2-digit', minute:'2-digit'});
+    document.getElementById('track-tgl').textContent = tgl + ' WIT';
+
+    ['verifikasi', 'perbaikan', 'selesai'].forEach(step => {
+        document.getElementById(`icon-${step}`).className = 'w-6 h-6 rounded-full bg-slate-200 border-4 border-white flex-shrink-0 mt-0.5 flex items-center justify-center';
+        document.getElementById(`title-${step}`).className = 'text-sm font-bold text-slate-400';
+    });
+
+    const activeDot = 'w-6 h-6 rounded-full bg-blue-500 border-4 border-white flex-shrink-0 mt-0.5 flex items-center justify-center shadow-sm';
+    const activeText = 'text-sm font-bold text-slate-800';
+
+    if (laporan.status === 'DIVERIFIKASI' || laporan.status === 'DALAM_PERBAIKAN' || laporan.status === 'SELESAI') {
+        document.getElementById('icon-verifikasi').className = activeDot;
+        document.getElementById('title-verifikasi').className = activeText;
+    }
+    if (laporan.status === 'DALAM_PERBAIKAN' || laporan.status === 'SELESAI') {
+        document.getElementById('icon-perbaikan').className = activeDot;
+        document.getElementById('title-perbaikan').className = activeText;
+    }
+    if (laporan.status === 'SELESAI') {
+        document.getElementById('icon-selesai').className = 'w-6 h-6 rounded-full bg-green-500 border-4 border-white flex-shrink-0 mt-0.5 flex items-center justify-center shadow-sm';
+        document.getElementById('title-selesai').className = activeText;
+    }
+
+    const modal = document.getElementById('tracking-modal');
+    const overlay = document.getElementById('tracking-overlay');
+    const box = document.getElementById('tracking-box');
+    
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    setTimeout(() => {
+        overlay.classList.remove('opacity-0');
+        box.classList.remove('opacity-0', 'scale-95');
+    }, 10);
+}
+
+function tutupTracking() {
+    const modal = document.getElementById('tracking-modal');
+    const overlay = document.getElementById('tracking-overlay');
+    const box = document.getElementById('tracking-box');
+    
+    overlay.classList.add('opacity-0');
+    box.classList.add('opacity-0', 'scale-95');
+    setTimeout(() => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }, 300);
+}
+
+function zoomKeMarker(id) {
+    const marker = markerMap[id];
+    if (!marker) return;
+    if (window.innerWidth <= 640 && sidebarOpen) document.getElementById('sidebar-toggle').click();
+
+    clusterGroup.zoomToShowLayer(marker, () => {
+        map.setView(marker.getLatLng(), ZOOM_MARKER);
+        marker.openPopup();
+    });
+    
+    document.querySelectorAll('.laporan-card').forEach(c => c.classList.remove('active'));
+    const card = document.querySelector(`.laporan-card[data-id="${id}"]`);
+    if (card) {
+        card.classList.add('active');
+        card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+}
+
+function renderData(data) {
+    clusterGroup.clearLayers();
+    markerMap = {};
+    data.forEach(laporan => {
+        const lat = parseFloat(laporan.latitude); const lon = parseFloat(laporan.longitude);
+        if (isNaN(lat) || isNaN(lon)) return;
+        const marker = L.marker([lat, lon], { icon: buatIkon(laporan.jenis_kerusakan) });
+        marker.bindPopup(buatPopup(laporan), { maxWidth: 280 });
+        clusterGroup.addLayer(marker);
+        markerMap[laporan.id] = marker;
+    });
+
+    const listEl = document.getElementById('list-items');
+    const emptyEl = document.getElementById('list-empty');
+    listEl.innerHTML = '';
+    if (data.length === 0) { emptyEl.classList.remove('hidden'); } 
+    else { emptyEl.classList.add('hidden'); data.forEach(lap => listEl.appendChild(buatCard(lap))); }
+    document.getElementById('total-badge').textContent = data.length;
+}
+
+async function fetchLaporan(isRefresh = false) {
+    const loadingOverlay = document.getElementById('map-loading');
+    const listLoading = document.getElementById('list-loading');
+    if (!isRefresh) { loadingOverlay.style.display = 'flex'; listLoading.classList.remove('hidden'); }
+    try {
+        let allData = []; let page = 1; let totalHalaman = 1;
+        do {
+            const res = await fetch(`/api/laporan/?per_page=200&page=${page}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const json = await res.json();
+            allData = allData.concat(json.data || []);
+            totalHalaman = json.total_halaman || 1;
+            page++;
+        } while (page <= totalHalaman);
+        semuaLaporan = allData;
+        filterData();
+    } catch (err) {
+        document.getElementById('list-empty').classList.remove('hidden');
+    } finally { loadingOverlay.style.display = 'none'; listLoading.classList.add('hidden'); }
+}
+
+const btnLokasi = document.getElementById('btn-lokasi');
+btnLokasi.addEventListener('click', () => {
+    if (!navigator.geolocation) return alert('Browser tidak mendukung Geolocation.');
+    btnLokasi.disabled = true;
+    btnLokasi.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="animate-spin" style="animation:spin 1s linear infinite"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg> Mencari…`;
+    navigator.geolocation.getCurrentPosition(
+        (pos) => {
+            const lat = pos.coords.latitude; const lon = pos.coords.longitude;
+            if (userMarker) map.removeLayer(userMarker);
+            userMarker = L.marker([lat, lon], {
+                icon: L.divIcon({ html: `<div style="width:20px; height:20px; border-radius:50%; background:#3b82f6; border:3px solid white; box-shadow:0 0 0 6px rgba(59,130,246,0.25);"></div>`, className: '', iconSize: [20, 20], iconAnchor: [10, 10] })
+            }).addTo(map).bindPopup(`<div style="padding:8px;text-align:center;"><p style="font-weight:600;color:#1e3a5f;font-size:13px;margin:0 0 4px;">📍 Posisi Anda</p><p style="font-size:11px;color:#94a3b8;margin:0;">${lat.toFixed(5)}, ${lon.toFixed(5)}</p></div>`, { maxWidth: 200 }).openPopup();
+            map.setView([lat, lon], 16);
+            btnLokasi.disabled = false;
+            btnLokasi.innerHTML = `<svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg> Lokasi Saya`;
+        },
+        (err) => { btnLokasi.disabled = false; alert('Gagal mendapatkan lokasi GPS.'); },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+});
+
+document.addEventListener('DOMContentLoaded', () => { fetchLaporan(); setInterval(() => fetchLaporan(true), REFRESH_MS); });
+</script>
+{% endblock %}

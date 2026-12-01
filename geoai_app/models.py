@@ -247,6 +247,53 @@ class LaporanJalan(models.Model):
 
 
 # =============================================================================
+# LAPORAN MASALAH / BANTUAN
+# =============================================================================
+
+class JenisMasalah(models.TextChoices):
+    LAPORAN_TIDAK_MUNCUL = 'LAPORAN_TIDAK_MUNCUL', _('Laporan tidak muncul di peta')
+    ERROR_BUG            = 'ERROR_BUG',            _('Error / bug pada website')
+    DATA_TIDAK_AKURAT    = 'DATA_TIDAK_AKURAT',    _('Data tidak akurat')
+    LAINNYA              = 'LAINNYA',              _('Lainnya')
+
+
+class StatusMasalah(models.TextChoices):
+    BARU      = 'BARU',      _('Baru')
+    DITANGANI = 'DITANGANI', _('Sedang Ditangani')
+    SELESAI   = 'SELESAI',   _('Selesai')
+
+
+class LaporanMasalah(models.Model):
+    nama         = models.CharField(max_length=150, blank=True, verbose_name=_('Nama'))
+    email        = models.EmailField(blank=True, verbose_name=_('Email'))
+    jenis_masalah = models.CharField(
+        max_length=30, choices=JenisMasalah.choices,
+        verbose_name=_('Jenis Masalah')
+    )
+    deskripsi    = models.TextField(verbose_name=_('Deskripsi Masalah'))
+    status       = models.CharField(
+        max_length=10, choices=StatusMasalah.choices,
+        default=StatusMasalah.BARU, db_index=True,
+        verbose_name=_('Status')
+    )
+    catatan_admin = models.TextField(blank=True, verbose_name=_('Catatan Admin'))
+    created_at   = models.DateTimeField(auto_now_add=True, verbose_name=_('Dikirim Pada'))
+
+    class Meta:
+        db_table            = 'laporan_masalah'
+        verbose_name        = _('Laporan Masalah')
+        verbose_name_plural = _('Laporan Masalah')
+        ordering            = ['-created_at']
+
+    def __str__(self):
+        return f'[BNT-{self.pk:06d}] {self.get_jenis_masalah_display()} — {self.status}'
+
+    @property
+    def nomor_tiket(self):
+        return f'BNT-{self.pk:06d}'
+
+
+# =============================================================================
 # RIWAYAT STATUS LAPORAN
 # =============================================================================
 

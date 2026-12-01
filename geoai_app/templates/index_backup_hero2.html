@@ -1,0 +1,1053 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}GeoVision Merauke — Monitoring Kerusakan Jalan Berbasis AI{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+<style>
+    html, body { max-width:100%; overflow-x:hidden; scrollbar-width:none; -ms-overflow-style:none; }
+    html::-webkit-scrollbar, body::-webkit-scrollbar { display:none; }
+    body { background:#f8fafc !important; }
+    #mini-map { z-index:1; }
+
+    /* ── Popup ── */
+    .leaflet-popup-content-wrapper { border-radius:14px!important;padding:0!important;box-shadow:0 8px 32px rgba(0,0,0,0.18)!important;border:1px solid rgba(30,58,95,0.10)!important;overflow:hidden; }
+    .leaflet-popup-content { margin:0!important; }
+    .leaflet-popup-close-button { top:8px!important;right:8px!important;width:20px!important;height:20px!important;border-radius:50%!important;background:rgba(30,58,95,0.08)!important;color:#64748b!important;font-size:14px!important;line-height:20px!important;text-align:center!important;display:flex!important;align-items:center!important;justify-content:center!important; }
+    .leaflet-popup-close-button:hover { background:rgba(239,68,68,0.12)!important;color:#ef4444!important; }
+    .geo-popup { font-family:'Inter',sans-serif;min-width:180px; }
+    .geo-popup-header { padding:12px 36px 8px 14px;border-bottom:1px solid #f1f5f9; }
+    .geo-popup-jenis { font-size:13px;font-weight:700;color:#1e3a5f; }
+    .geo-popup-status { font-size:10px;color:#94a3b8;margin-top:2px;letter-spacing:.04em;text-transform:uppercase; }
+    .geo-popup-link { display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 14px;font-size:11px;font-weight:600;color:#1e3a5f;text-decoration:none;background:#f8fafc;transition:background .15s; }
+    .geo-popup-link:hover { background:#e8eef6;color:#1e3a5f; }
+    .geo-popup-link svg { flex-shrink:0; }
+
+    /* ── Hero ── */
+    .hero-section { background:linear-gradient(135deg,#080f1c 0%,#0f1e35 55%,#152843 100%);position:relative;overflow:hidden; }
+    .hero-grid-overlay { position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);background-size:60px 60px;pointer-events:none; }
+    .hero-glow-1 { position:absolute;top:-10%;right:-5%;width:500px;height:500px;background:radial-gradient(circle,rgba(245,158,11,.12) 0%,transparent 70%);pointer-events:none; }
+    .hero-glow-2 { position:absolute;bottom:-15%;left:-10%;width:400px;height:400px;background:radial-gradient(circle,rgba(59,130,246,.10) 0%,transparent 70%);pointer-events:none; }
+    /* Matrix glyph "+"/"·" emas reaktif kursor (sensor) — canvas dibuat via JS */
+    .hero-matrix { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0; }
+
+    /* ── Chips & Pills ── */
+    .section-chip { display:inline-block;padding:3px 12px;border-radius:99px;background:rgba(245,158,11,.12);color:#f59e0b;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase; }
+
+    /* ── KPI Cards ── */
+    .kpi-card { background:white;border-radius:20px;border:1px solid #e8eef6;padding:28px 24px;transition:transform .25s,box-shadow .25s;position:relative;overflow:hidden; }
+    .kpi-card::before { content:'';position:absolute;top:0;left:0;right:0;height:3px;border-radius:20px 20px 0 0; }
+    .kpi-card.kpi-navy::before  { background:#1e3a5f; }
+    .kpi-card.kpi-red::before   { background:#ef4444; }
+    .kpi-card.kpi-amber::before { background:#f59e0b; }
+    .kpi-card.kpi-slate::before { background:#94a3b8; }
+    .kpi-card:hover { transform:translateY(-4px);box-shadow:0 16px 48px rgba(30,58,95,.12); }
+
+    /* ── Stats Bar ── */
+    .stats-bar { background:linear-gradient(135deg,#0a1628 0%,#1e3a5f 50%,#0a1628 100%);position:relative;overflow:hidden; }
+    .stats-bar::before { content:'';position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1px);background-size:32px 32px; }
+    .stats-bar-num { font-size:2.6rem;font-weight:900;font-family:'Sora',sans-serif;line-height:1; }
+    /* mobile 2x2: hapus border-bottom di row bawah, border-right di kolom kanan */
+    @media(min-width:640px) {
+        .stats-bar-cell { border-bottom:none !important; }
+        .stats-bar-cell:nth-child(2) { border-right:1px solid rgba(255,255,255,.08) !important; }
+    }
+
+    /* ── Timeline ── */
+    .tl-item { display:grid;grid-template-columns:56px 1fr;gap:0 20px; }
+    .tl-dot { width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0;z-index:1; }
+    .tl-connector { width:2px;flex:1;min-height:28px;margin:4px auto 0; }
+
+    /* ── Step Cards ── */
+    .step-card { background:white;border-radius:24px;padding:36px 32px;border:1px solid #e8eef6;transition:all .3s;position:relative;overflow:hidden; }
+    .step-card:hover { transform:translateY(-6px);box-shadow:0 20px 60px rgba(30,58,95,.12); }
+    .step-featured { background:linear-gradient(145deg,#1e3a5f 0%,#172d4a 100%);border-color:#1e3a5f;margin-top:-16px; }
+
+    /* ── Status row ── */
+    .status-row { display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px; }
+    .status-num { font-size:28px;font-weight:700;font-family:'Sora',sans-serif; }
+    .status-lbl { font-size:11px;color:#94a3b8;text-align:center; }
+
+    /* ── FAQ ── */
+    .faq-item { border-bottom:1px solid #e8eef6;overflow:hidden; }
+    .faq-q { width:100%;text-align:left;background:none;border:none;color:#1e293b;font-size:15px;font-weight:600;padding:20px 0;display:flex;justify-content:space-between;align-items:center;cursor:pointer;gap:12px;transition:color .2s; }
+    .faq-q:hover { color:#f59e0b; }
+    .faq-a { max-height:0;overflow:hidden;transition:max-height .35s ease,padding .2s; }
+    .faq-a.open { max-height:200px;padding-bottom:18px; }
+    .faq-a p { color:#64748b;font-size:14px;line-height:1.75; }
+
+    /* ── GTA Showcase Carousel ── */
+    .gta-arrow { position:absolute;top:50%;transform:translateY(-50%);width:32px;height:32px;border-radius:50%;background:rgba(0,0,0,.55);border:1px solid rgba(245,158,11,.3);color:#f59e0b;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .2s,border-color .2s;z-index:2;backdrop-filter:blur(4px); }
+    .gta-arrow:hover { background:rgba(245,158,11,.2);border-color:rgba(245,158,11,.6); }
+    .gta-dot { height:6px;border-radius:3px;background:rgba(255,255,255,.25);cursor:pointer;transition:width .3s,background .3s;border:none;padding:0;flex-shrink:0; }
+    .gta-dot.active { width:20px !important;background:#f59e0b; }
+    @media(max-width:767px) {
+        .gta-banner-inner { flex-direction:column !important; align-items:stretch !important; }
+        .gta-gif-wrap { width:100% !important; }
+    }
+
+    /* ── CTA ── */
+    .cta-section { background:linear-gradient(135deg,#080f1c 0%,#0f1e35 100%);position:relative;overflow:hidden; }
+    .cta-section::before { content:'';position:absolute;top:0;left:0;right:0;bottom:0;background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);background-size:40px 40px; }
+
+    /* Map wrapper */
+    .map-wrapper { background:#e8eef6;border-radius:24px;padding:8px;box-shadow:inset 0 2px 8px rgba(30,58,95,.08); }
+
+    @media(max-width:639px) { .hero-wave-divider { margin-top:-130px !important; } .hero-wave-divider svg { height:130px !important; } }
+    @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+    .float-anim { animation:float 4s ease-in-out infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+    @keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- ════ HERO ════ -->
+<section class="hero-section flex items-center" style="min-height:calc(100vh - 68px);">
+    <div class="hero-grid-overlay"></div>
+    <div class="hero-glow-1"></div>
+    <div class="hero-glow-2"></div>
+    <div id="tsparticles" class="absolute inset-0 z-0"></div>
+
+    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-20 w-full">
+        <div class="grid lg:grid-cols-2 gap-10 lg:gap-16 items-center">
+
+            <!-- Left -->
+            <div>
+                <div class="flex items-center gap-2 mb-6 animate-fade-up">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400" style="animation:pulse 1.5s infinite;"></span>
+                    <span class="text-[11px] font-bold tracking-widest uppercase" style="color:rgba(245,158,11,0.9);">Teknologi AI · YOLOv8 · GIS</span>
+                </div>
+
+                <h1 class="font-display text-3xl sm:text-5xl xl:text-6xl font-bold text-white leading-[1.12] mb-5 sm:mb-6 animate-fade-up delay-100">
+                    Sistem Monitoring
+                    <span class="block" style="background:linear-gradient(90deg,#f59e0b,#fcd34d);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">Kerusakan Jalan</span>
+                    <span class="block text-white/75 text-2xl sm:text-4xl xl:text-5xl mt-1">Kota Merauke</span>
+                </h1>
+
+                <p class="text-white/55 text-sm sm:text-lg leading-relaxed mb-7 sm:mb-8 pr-2 animate-fade-up delay-200">
+                    Sistem pemetaan kerusakan jalan di Kota Merauke. Warga melaporkan lewat foto, sistem membantu mendeteksi dan mencatat lokasinya di peta agar lebih mudah ditindaklanjuti.
+                </p>
+
+                <div class="flex flex-col sm:flex-row gap-3 mb-7 sm:mb-10 animate-fade-up delay-300">
+                    <a href="{% url 'laporan' %}" class="flex items-center justify-center gap-2 px-6 py-3.5 font-bold text-sm rounded-2xl transition-all hover:-translate-y-0.5" style="background:#f59e0b;color:#0f172a;box-shadow:0 4px 20px rgba(245,158,11,.35);">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                        Kirim Laporan
+                    </a>
+                    <a href="{% url 'peta' %}" class="flex items-center justify-center gap-2 px-6 py-3.5 font-semibold text-sm rounded-2xl transition-all hover:-translate-y-0.5 text-white" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+                        Lihat Peta
+                    </a>
+                </div>
+
+                <!-- Stat pills -->
+                <div class="grid grid-cols-3 sm:flex sm:items-center sm:gap-5 gap-2 animate-fade-up delay-400">
+                    <div class="flex flex-col items-center sm:flex-row sm:items-center sm:gap-1.5 gap-0.5 px-3 py-2.5 sm:px-3.5 sm:py-1.5 rounded-xl sm:rounded-full" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);">
+                        <span class="font-bold text-white text-xl sm:text-lg font-display leading-none" id="hero-total">—</span>
+                        <span class="text-white/45 text-[9px] sm:text-xs text-center leading-tight">Total<br class="sm:hidden"> Laporan</span>
+                    </div>
+                    <div class="hidden sm:block w-px h-8 flex-shrink-0" style="background:rgba(255,255,255,.1)"></div>
+                    <div class="flex flex-col items-center sm:flex-row sm:items-center sm:gap-1.5 gap-0.5 px-3 py-2.5 sm:px-3.5 sm:py-1.5 rounded-xl sm:rounded-full" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);">
+                        <span class="font-bold text-white text-xl sm:text-lg font-display leading-none" id="hero-selesai">—</span>
+                        <span class="text-white/45 text-[9px] sm:text-xs text-center leading-tight">Sudah<br class="sm:hidden"> Ditangani</span>
+                    </div>
+                    <div class="hidden sm:block w-px h-8 flex-shrink-0" style="background:rgba(255,255,255,.1)"></div>
+                    <div class="flex flex-col items-center sm:flex-row sm:items-center sm:gap-1.5 gap-0.5 px-3 py-2.5 sm:px-3.5 sm:py-1.5 rounded-xl sm:rounded-full" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);">
+                        <span class="font-bold text-xl sm:text-lg font-display leading-none" style="color:#fbbf24;">AI</span>
+                        <span class="text-white/45 text-[9px] sm:text-xs text-center leading-tight">Deteksi<br class="sm:hidden"> Otomatis</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Floating Map Card -->
+            <div class="hidden lg:flex justify-center float-anim animate-fade-in delay-300">
+                <div class="relative w-full max-w-sm" style="border-radius:24px;overflow:hidden;border:1px solid rgba(255,255,255,.1);box-shadow:0 32px 80px rgba(0,0,0,.4);">
+                    <div class="px-5 py-4 flex items-center justify-between" style="background:rgba(255,255,255,.05);border-bottom:1px solid rgba(255,255,255,.08);">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>
+                            <span class="w-2.5 h-2.5 rounded-full" style="background:#f59e0b;"></span>
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                        </div>
+                        <span class="text-white/40 text-xs font-mono">live · Merauke GIS</span>
+                        <span class="w-2 h-2 rounded-full bg-emerald-400" style="animation:pulse 2s infinite;"></span>
+                    </div>
+                    <div class="p-4" style="background:rgba(15,23,42,.85);">
+                        <svg viewBox="0 0 360 200" class="w-full" xmlns="http://www.w3.org/2000/svg">
+                            <line x1="0" y1="100" x2="360" y2="100" stroke="#3d6aad" stroke-width="3" opacity="0.4"/>
+                            <line x1="90"  y1="0" x2="90"  y2="200" stroke="#3d6aad" stroke-width="3" opacity="0.4"/>
+                            <line x1="180" y1="0" x2="180" y2="200" stroke="#3d6aad" stroke-width="1.5" opacity="0.2"/>
+                            <line x1="270" y1="0" x2="270" y2="200" stroke="#3d6aad" stroke-width="1.5" opacity="0.2"/>
+                            <rect x="100" y="15" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.5"/>
+                            <rect x="190" y="15" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.5"/>
+                            <rect x="100" y="115" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.5"/>
+                            <rect x="190" y="115" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.5"/>
+                            <rect x="10"  y="15" width="70" height="40" rx="4" fill="#1e3a5f" opacity="0.5"/>
+                            <rect x="285" y="115" width="65" height="40" rx="4" fill="#1e3a5f" opacity="0.5"/>
+                            <circle cx="90" cy="100" r="10" fill="#ef4444" opacity="0.95"/>
+                            <circle cx="90" cy="100" r="18" fill="#ef4444" opacity="0.2"/>
+                            <text x="90" y="104" text-anchor="middle" fill="white" font-size="9" font-weight="bold">!</text>
+                            <circle cx="180" cy="55" r="8" fill="#f59e0b" opacity="0.95"/>
+                            <circle cx="180" cy="55" r="15" fill="#f59e0b" opacity="0.2"/>
+                            <circle cx="270" cy="145" r="8" fill="#94a3b8" opacity="0.9"/>
+                            <circle cx="270" cy="145" r="14" fill="#94a3b8" opacity="0.2"/>
+                            <circle cx="145" cy="55" r="8" fill="#22c55e" opacity="0.95"/>
+                            <circle cx="145" cy="55" r="14" fill="#22c55e" opacity="0.2"/>
+                            <text x="145" y="59" text-anchor="middle" fill="white" font-size="9" font-weight="bold">✓</text>
+                        </svg>
+                        <div class="mt-3 flex flex-wrap gap-3">
+                            <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-400"></span><span class="text-white/50 text-xs">Lubang</span></div>
+                            <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:#f59e0b;"></span><span class="text-white/50 text-xs">Retak</span></div>
+                            <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span><span class="text-white/50 text-xs">Selesai</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</section>
+
+<!-- Wave divider — di luar hero agar tidak ter-clip overflow:hidden -->
+<div class="hero-wave-divider" style="margin-top:-90px;line-height:0;position:relative;z-index:5;pointer-events:none;overflow:hidden;">
+    <svg viewBox="0 0 1440 90" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" style="display:block;width:100%;height:90px;">
+        <path fill="#f8fafc" d="M0,90 C180,90 360,20 720,50 C1080,80 1260,25 1440,90 L1440,90 L0,90 Z"/>
+    </svg>
+</div>
+
+<!-- ════ MINI MAP ════ -->
+<section class="py-16 bg-slate-50" style="margin-top:-2px;position:relative;z-index:0;">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col md:flex-row items-end justify-between gap-4 mb-8" data-animate>
+            <div>
+                <span class="section-chip">Live Tracking</span>
+                <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-700 mt-3">Peta Sebaran Kerusakan</h2>
+                <p class="text-slate-500 mt-2 text-sm max-w-xl">Titik-titik kerusakan jalan yang sudah dilaporkan warga dan tercatat di peta Kota Merauke.</p>
+            </div>
+            <div class="flex items-center gap-3 flex-shrink-0">
+                <div id="stats-status" class="hidden items-center gap-4">
+                    <span class="text-xs text-slate-400">Menunggu: <strong class="text-slate-600" id="stat-menunggu">0</strong></span>
+                    <span class="text-xs text-slate-400">Diproses: <strong class="text-blue-500" id="stat-diproses">0</strong></span>
+                    <span class="text-xs text-slate-400">Selesai: <strong class="text-emerald-500" id="stat-selesai-bar">0</strong></span>
+                </div>
+                <a href="{% url 'peta' %}" class="whitespace-nowrap inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm text-white transition-all hover:-translate-y-0.5" style="background:#1e3a5f;box-shadow:0 4px 16px rgba(30,58,95,.25);">
+                    Peta Lengkap <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                </a>
+            </div>
+        </div>
+        <div class="map-wrapper relative" data-animate>
+            <div id="mini-map" class="w-full rounded-2xl overflow-hidden border border-slate-200" style="height:420px;"></div>
+            <div id="minimap-loading" class="absolute inset-0 z-10 flex flex-col items-center justify-center bg-white/80 backdrop-blur-sm rounded-2xl transition-opacity duration-300">
+                <div class="w-8 h-8 border-4 border-navy-100 border-t-navy-700 rounded-full" style="animation:spin .8s linear infinite;margin-bottom:12px;border-color:#c5d3e8;border-top-color:#1e3a5f;"></div>
+                <p class="text-sm font-semibold text-navy-700">Memuat titik lokasi GIS...</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ════ CTA + STATS BAR (unified bg) ════ -->
+<div style="background:linear-gradient(180deg,#080f1c 0%,#0f1e35 35%,#1e3a5f 62%,#0a1628 100%);position:relative;overflow:hidden;">
+<div style="position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;opacity:.5;"></div>
+
+<!-- ════ CTA ════ -->
+<section style="background:transparent;" class="py-20 relative">
+    <div class="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center" data-animate>
+        <div class="inline-flex items-center gap-2 mb-6 px-4 py-1.5 rounded-full" style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.25);">
+            <span class="w-2 h-2 rounded-full" style="background:#f59e0b;animation:pulse 1.5s infinite;"></span>
+            <span style="color:#f59e0b;" class="text-xs font-bold tracking-widest uppercase">Laporkan Sekarang</span>
+        </div>
+        <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mb-4 leading-tight">
+            Ada Kerusakan Jalan di Sekitar Anda?<br><span style="color:#f59e0b;">Kirimkan Laporan.</span>
+        </h2>
+        <p class="text-white/50 text-base mb-10 max-w-xl mx-auto leading-relaxed">
+            Laporan yang masuk membantu tim pengelola memetakan kondisi jalan dan menentukan prioritas penanganan dengan lebih cepat.
+        </p>
+        <div class="flex flex-col sm:flex-row gap-3 justify-center">
+            <a href="{% url 'laporan' %}" class="inline-flex items-center justify-center gap-2 px-8 py-4 font-bold text-sm rounded-2xl transition-all hover:-translate-y-0.5" style="background:#f59e0b;color:#0f172a;box-shadow:0 4px 24px rgba(245,158,11,.35);">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                Kirim Laporan Baru
+            </a>
+            <a href="{% url 'peta' %}" class="inline-flex items-center justify-center gap-2 px-8 py-4 font-semibold text-sm rounded-2xl transition-all hover:-translate-y-0.5 text-white" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+                Lihat Peta Sebaran
+            </a>
+        </div>
+    </div>
+</section>
+
+
+<!-- ════ STATS BAR — Angka Besar ════ -->
+<section style="background:transparent;" class="py-14 relative" data-animate>
+    <div style="position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,rgba(245,158,11,.1) 0%,transparent 65%);pointer-events:none;"></div>
+    <div class="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+
+        <!-- Header -->
+        <div class="text-center mb-10">
+            <span class="section-chip">Data Terkini</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mt-3">Statistik Kerusakan Jalan</h2>
+            <p style="color:rgba(255,255,255,.45);margin-top:8px;font-size:14px;">Data diperbarui otomatis mengikuti laporan yang masuk.</p>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4" style="gap:0;text-align:center;">
+            <div class="stats-bar-cell" style="padding:20px 16px;border-right:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.08);">
+                <div class="stats-bar-num text-white" id="sbar-total">0</div>
+                <div style="font-size:11px;color:rgba(255,255,255,.4);margin-top:8px;text-transform:uppercase;letter-spacing:.08em;">Total Laporan</div>
+            </div>
+            <div class="stats-bar-cell" style="padding:20px 16px;border-bottom:1px solid rgba(255,255,255,.08);">
+                <div class="stats-bar-num" style="background:linear-gradient(90deg,#f59e0b,#f97316);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;" id="sbar-lubang">0</div>
+                <div style="font-size:11px;color:rgba(255,255,255,.4);margin-top:8px;text-transform:uppercase;letter-spacing:.08em;">Lubang Jalan</div>
+            </div>
+            <div class="stats-bar-cell" style="padding:20px 16px;border-right:1px solid rgba(255,255,255,.08);">
+                <div class="stats-bar-num" style="color:#a78bfa;" id="sbar-retak">0</div>
+                <div style="font-size:11px;color:rgba(255,255,255,.4);margin-top:8px;text-transform:uppercase;letter-spacing:.08em;">Retak Permukaan</div>
+            </div>
+            <div class="stats-bar-cell" style="padding:20px 16px;">
+                <div class="stats-bar-num text-emerald-400" id="sbar-selesai">0</div>
+                <div style="font-size:11px;color:rgba(255,255,255,.4);margin-top:8px;text-transform:uppercase;letter-spacing:.08em;">Selesai Ditangani</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+</div><!-- end unified bg wrapper -->
+
+<!-- ════ TIMELINE — Journey Pelaporan ════ -->
+<section class="py-20 bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="grid lg:grid-cols-2 gap-16 items-start">
+            <!-- Left -->
+            <div data-animate>
+                <span class="section-chip">Alur Sistem</span>
+                <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-700 mt-3 mb-4 leading-tight">
+                    Alur Pelaporan<br>
+                    <span style="background:linear-gradient(90deg,#f59e0b,#f97316);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">Kerusakan Jalan</span>
+                </h2>
+                <p class="text-slate-500 text-sm leading-relaxed mb-8">
+                    Dari foto yang diambil warga hingga kerusakan tertangani — semua tercatat dan terverifikasi secara digital.
+                </p>
+            </div>
+            <!-- Right: Timeline -->
+            <div data-animate>
+                <!-- Step 1 -->
+                <div style="display:grid;grid-template-columns:56px 1fr;gap:0 16px;">
+                    <div style="display:flex;flex-direction:column;align-items:center;">
+                        <div style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#1e3a5f,#3d6aad);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0;z-index:1;">01</div>
+                        <div style="width:2px;flex:1;min-height:32px;background:linear-gradient(to bottom,#1e3a5f,rgba(30,58,95,.15));margin:4px 0;"></div>
+                    </div>
+                    <div style="padding-bottom:32px;">
+                        <div style="font-size:10px;color:#3d6aad;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;">Initial Phase</div>
+                        <h4 class="font-display font-bold text-navy-700" style="font-size:16px;margin-bottom:6px;">Unggah Foto Kerusakan</h4>
+                        <p class="text-slate-500 text-sm leading-relaxed">Ambil foto jalan rusak menggunakan kamera HP. Koordinat GPS terdeteksi otomatis dari metadata foto.</p>
+                    </div>
+                </div>
+                <!-- Step 2 -->
+                <div style="display:grid;grid-template-columns:56px 1fr;gap:0 16px;">
+                    <div style="display:flex;flex-direction:column;align-items:center;">
+                        <div style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#f59e0b,#f97316);color:#0f172a;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0;z-index:1;">02</div>
+                        <div style="width:2px;flex:1;min-height:32px;background:linear-gradient(to bottom,#f59e0b,rgba(245,158,11,.15));margin:4px 0;"></div>
+                    </div>
+                    <div style="padding-bottom:32px;">
+                        <div style="font-size:10px;color:#d97706;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;">AI Processing</div>
+                        <h4 class="font-display font-bold text-navy-700" style="font-size:16px;margin-bottom:6px;">Analisis YOLOv8 Otomatis</h4>
+                        <p class="text-slate-500 text-sm leading-relaxed">Model deep learning mendeteksi jenis kerusakan (Lubang / Retak) dan tingkat keparahannya dari foto.</p>
+                    </div>
+                </div>
+                <!-- Step 3 -->
+                <div style="display:grid;grid-template-columns:56px 1fr;gap:0 16px;">
+                    <div style="display:flex;flex-direction:column;align-items:center;">
+                        <div style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#3b82f6,#0ea5e9);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0;z-index:1;">03</div>
+                        <div style="width:2px;flex:1;min-height:32px;background:linear-gradient(to bottom,#3b82f6,rgba(59,130,246,.15));margin:4px 0;"></div>
+                    </div>
+                    <div style="padding-bottom:32px;">
+                        <div style="font-size:10px;color:#2563eb;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;">GIS Mapping</div>
+                        <h4 class="font-display font-bold text-navy-700" style="font-size:16px;margin-bottom:6px;">Tampil di Peta Interaktif</h4>
+                        <p class="text-slate-500 text-sm leading-relaxed">Laporan muncul di peta Leaflet.js dengan marker berwarna. Admin dapat melihat dan memproses dari dashboard.</p>
+                    </div>
+                </div>
+                <!-- Step 4 -->
+                <div style="display:grid;grid-template-columns:56px 1fr;gap:0 16px;">
+                    <div style="display:flex;flex-direction:column;align-items:center;">
+                        <div style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#059669,#22c55e);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0;z-index:1;">04</div>
+                    </div>
+                    <div>
+                        <div style="font-size:10px;color:#059669;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;">Result &amp; Final</div>
+                        <h4 class="font-display font-bold text-navy-700" style="font-size:16px;margin-bottom:6px;">Verifikasi &amp; Penanganan</h4>
+                        <p class="text-slate-500 text-sm leading-relaxed">Admin memverifikasi, dinas terkait menangani, status diperbarui. Pelapor dapat cek status dengan kode tracking.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+
+<!-- wave divider → cara kerja -->
+<div style="background:#ffffff;line-height:0;overflow:hidden;margin-bottom:-4px;">
+    <svg viewBox="0 0 1440 100" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" style="display:block;width:100%;height:100px;">
+        <path fill="#fff8ed" d="M0,100 C240,20 480,0 720,0 C960,0 1200,20 1440,100 L1440,100 L0,100 Z"/>
+    </svg>
+</div><!-- ════ HOW IT WORKS — 3 Step Cards ════ -->
+<section class="py-20" style="background:#fff8ed;">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-14" data-animate>
+            <span class="section-chip">Cara Kerja</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-700 mt-3">Teknologi di Balik Sistem</h2>
+            <p class="text-slate-500 mt-3 max-w-xl mx-auto text-sm leading-relaxed">Proses pelaporan dirancang agar mudah dilakukan masyarakat dan diproses otomatis oleh sistem AI.</p>
+        </div>
+
+        <div class="grid md:grid-cols-3 gap-6 relative">
+            <div class="step-card group" data-animate>
+                <div class="absolute top-6 right-6 font-display font-bold text-5xl text-slate-100 select-none">01</div>
+                <div class="w-14 h-14 rounded-2xl flex items-center justify-center mb-5 transition-all group-hover:scale-110" style="background:#e8eef6;">
+                    <svg class="w-7 h-7 text-navy-700" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                </div>
+                <h3 class="font-display font-bold text-lg text-navy-700 mb-2">Unggah Foto</h3>
+                <p class="text-slate-500 text-sm leading-relaxed">Ambil atau unggah foto kondisi jalan rusak. Sistem membaca koordinat GPS secara otomatis.</p>
+            </div>
+
+            <div class="step-card step-featured group" data-animate>
+                <div class="absolute top-6 right-6 font-display font-bold text-5xl text-white/10 select-none">02</div>
+                <div class="w-14 h-14 rounded-2xl flex items-center justify-center mb-5" style="background:rgba(245,158,11,.2);">
+                    <svg class="w-7 h-7" style="color:#f59e0b;" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v3M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                </div>
+                <h3 class="font-display font-bold text-lg text-white mb-2">Analisis AI Otomatis</h3>
+                <p class="text-white/65 text-sm leading-relaxed">Model YOLOv8 mengidentifikasi jenis dan tingkat keparahan kerusakan secara otomatis dari foto Anda.</p>
+            </div>
+
+            <div class="step-card group" data-animate>
+                <div class="absolute top-6 right-6 font-display font-bold text-5xl text-slate-100 select-none">03</div>
+                <div class="w-14 h-14 rounded-2xl flex items-center justify-center mb-5 transition-all group-hover:scale-110" style="background:#e8eef6;">
+                    <svg class="w-7 h-7 text-navy-700" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+                </div>
+                <h3 class="font-display font-bold text-lg text-navy-700 mb-2">Visualisasi Peta GIS</h3>
+                <p class="text-slate-500 text-sm leading-relaxed">Laporan ditampilkan pada peta interaktif GIS Kota Merauke untuk pemantauan dan tindak lanjut petugas.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+
+<!-- ════ VIDEO DOKUMENTASI ════ -->
+<section style="background:linear-gradient(135deg,#050d1a 0%,#0a1628 55%,#050d1a 100%);padding:80px 0;position:relative;overflow:hidden;" data-animate>
+    <!-- glow blobs oranye — subtle, bukan dominan -->
+    <div style="position:absolute;width:560px;height:380px;border-radius:50%;background:radial-gradient(circle,rgba(245,158,11,.10) 0%,transparent 65%);top:-60px;right:-80px;pointer-events:none;"></div>
+    <div style="position:absolute;width:360px;height:280px;border-radius:50%;background:radial-gradient(circle,rgba(249,115,22,.07) 0%,transparent 65%);bottom:0;left:-40px;pointer-events:none;"></div>
+
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8" style="position:relative;z-index:1;">
+
+        <!-- Label -->
+        <div style="margin-bottom:16px;">
+            <span class="section-chip">Dokumentasi</span>
+        </div>
+
+        <!-- Title -->
+        <h2 style="font-size:clamp(1.8rem,4vw,2.6rem);font-weight:800;color:#fff;line-height:1.1;margin-bottom:32px;">
+            Dibalik Pembuatan<br>
+            <span style="background:linear-gradient(90deg,#f59e0b,#f97316);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">GeoVision Merauke</span>
+        </h2>
+
+        <!-- Video card — border oranye subtle sebagai aksen -->
+        <div style="border-radius:20px;overflow:hidden;box-shadow:0 32px 80px rgba(0,0,0,.7),0 0 0 1px rgba(245,158,11,.18),0 0 40px rgba(245,158,11,.06);">
+            <!-- Thumbnail area -->
+            <button onclick="bukaVideoModal()" type="button"
+                    style="position:relative;display:block;width:100%;aspect-ratio:16/9;background:#0f172a;cursor:pointer;border:none;padding:0;"
+                    onmouseover="this.querySelector('.play-ring').style.transform='translate(-50%,-50%) scale(1.1)'"
+                    onmouseout="this.querySelector('.play-ring').style.transform='translate(-50%,-50%) scale(1)'">
+                <img id="yt-thumb"
+                     src="https://img.youtube.com/vi/H_RrvEUSK9w/hqdefault.jpg"
+                     alt="GeoVision Merauke — Tonton Video"
+                     style="width:100%;height:100%;object-fit:cover;display:block;transition:opacity .3s;"
+                     onmouseover="this.style.opacity='.75'"
+                     onmouseout="this.style.opacity='1'"
+                     onerror="this.style.display='none';document.getElementById('yt-thumb-fallback').style.display='flex';">
+                <!-- Fallback -->
+                <div id="yt-thumb-fallback" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:#0f1a2e;">
+                    <svg width="56" height="56" fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,0.12)" stroke-width="1"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.277A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h10a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/></svg>
+                    <p style="color:rgba(255,255,255,.2);font-size:11px;font-weight:600;letter-spacing:.06em;">GeoVision Merauke</p>
+                </div>
+                <!-- Gradient overlay -->
+                <div style="position:absolute;inset:0;background:linear-gradient(to top,rgba(5,13,26,.75) 0%,rgba(0,0,0,.1) 50%,transparent 100%);pointer-events:none;"></div>
+                <!-- Play button oranye — focal point utama -->
+                <div class="play-ring" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);transition:transform .25s ease;">
+                    <div style="width:68px;height:68px;border-radius:50%;background:linear-gradient(135deg,#f59e0b,#f97316);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 12px rgba(245,158,11,.15),0 0 0 24px rgba(245,158,11,.06),0 8px 32px rgba(245,158,11,.5);">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <polygon points="8,4 20,12 8,20" fill="white"/>
+                        </svg>
+                    </div>
+                </div>
+            </button>
+
+            <!-- Info strip bawah video -->
+            <div style="background:linear-gradient(135deg,#0a1628,#0f1e35);border-top:1px solid rgba(245,158,11,.2);padding:18px 24px;">
+                <div style="font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#f59e0b;margin-bottom:6px;">Behind the Project</div>
+                <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:3px;">Proses Pengembangan GeoVision Merauke</div>
+                <div style="font-size:12px;color:rgba(245,158,11,.9);">Dataset · Training YOLOv8 · Deployment</div>
+            </div>
+        </div>
+
+    </div>
+</section>
+
+
+<!-- ════ FAQ ════ -->
+<section class="py-20 bg-slate-50">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-12" data-animate>
+            <span class="section-chip">FAQ</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-700 mt-3">
+                Pertanyaan yang Sering<br>
+                <span style="background:linear-gradient(90deg,#f59e0b,#f97316);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">Ditanyakan</span>
+            </h2>
+        </div>
+        <div data-animate>
+            <div class="faq-item">
+                <button class="faq-q" onclick="toggleFaq(this)">
+                    Bagaimana cara melaporkan kerusakan jalan?
+                    <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" style="flex-shrink:0;transition:transform .3s;"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div class="faq-a"><p>Klik tombol "Kirim Laporan", ambil atau unggah foto jalan rusak, sistem akan membaca GPS secara otomatis. AI akan menganalisis foto dan laporan langsung tersimpan di peta.</p></div>
+            </div>
+            <div class="faq-item">
+                <button class="faq-q" onclick="toggleFaq(this)">
+                    Apakah perlu daftar akun untuk melapor?
+                    <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" style="flex-shrink:0;transition:transform .3s;"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div class="faq-a"><p>Tidak perlu. Cukup isi nama dan unggah foto. Setelah laporan terkirim, Anda mendapat kode tracking untuk memantau status penanganan.</p></div>
+            </div>
+            <div class="faq-item">
+                <button class="faq-q" onclick="toggleFaq(this)">
+                    Bagaimana AI mendeteksi kerusakan jalan?
+                    <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" style="flex-shrink:0;transition:transform .3s;"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div class="faq-a"><p>Sistem menggunakan model YOLOv8 yang dilatih dengan dataset foto jalan rusak. Model mengenali dua kategori kerusakan: Lubang dan Retak.</p></div>
+            </div>
+            <div class="faq-item">
+                <button class="faq-q" onclick="toggleFaq(this)">
+                    Berapa lama laporan saya diproses?
+                    <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" style="flex-shrink:0;transition:transform .3s;"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div class="faq-a"><p>Deteksi AI berlangsung dalam hitungan detik. Verifikasi admin biasanya 1–3 hari kerja. Penanganan fisik bergantung pada prioritas dan jadwal dinas terkait.</p></div>
+            </div>
+            <div class="faq-item">
+                <button class="faq-q" onclick="toggleFaq(this)">
+                    Bagaimana cara cek status laporan saya?
+                    <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" style="flex-shrink:0;transition:transform .3s;"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div class="faq-a"><p>Gunakan menu "Cek Status" di navigasi, masukkan kode tracking yang diterima saat laporan berhasil terkirim. Status menampilkan riwayat lengkap penanganan.</p></div>
+            </div>
+        </div>
+    </div>
+</section>
+
+
+<!-- ════ EKSPERIMEN GTA V — SHOWCASE ════ -->
+<div style="background:linear-gradient(135deg,#060c18 0%,#0b1624 55%,#060c18 100%);border-top:1px solid rgba(245,158,11,.18);border-bottom:1px solid rgba(245,158,11,.18);position:relative;overflow:hidden;">
+    <!-- glow blobs -->
+    <div style="position:absolute;width:500px;height:500px;border-radius:50%;background:radial-gradient(circle,rgba(245,158,11,.07) 0%,transparent 65%);top:-180px;left:-100px;pointer-events:none;"></div>
+    <div style="position:absolute;width:350px;height:350px;border-radius:50%;background:radial-gradient(circle,rgba(99,102,241,.05) 0%,transparent 65%);bottom:-120px;right:100px;pointer-events:none;"></div>
+    <!-- aksen garis kiri oranye -->
+    <div style="position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,#f59e0b 0%,#f97316 100%);"></div>
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div class="gta-banner-inner" style="display:flex;align-items:center;gap:48px;">
+
+            <!-- Kiri: teks -->
+            <div style="flex:1;min-width:0;">
+                <span style="display:inline-block;padding:3px 12px;border-radius:99px;background:rgba(245,158,11,.12);color:#f59e0b;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:16px;">#KAMUHARUSTAU</span>
+                <h3 style="margin:0 0 12px;font-size:clamp(20px,2.2vw,26px);font-weight:800;color:#fff;font-family:'Sora',sans-serif;line-height:1.3;">
+                    Adaptif Bahkan di Dunia <span style="color:#f59e0b;">Virtual</span>
+                </h3>
+                <p style="margin:0;font-size:14px;color:rgba(255,255,255,.6);line-height:1.8;max-width:440px;">
+                    Model AI YOLOv8 kami juga terbukti adaptif mendeteksi jalan rusak di video game
+                    <span style="color:rgba(255,255,255,.85);font-weight:600;">(GTA V)</span>.
+                    Eksperimen ini membuktikan bahwa model dapat menggeneralisasi ke lingkungan visual
+                    yang sangat berbeda dari data latihnya.
+                </p>
+                <div style="display:flex;align-items:center;gap:8px;margin-top:20px;">
+                    <span style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:8px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);color:rgba(255,255,255,.5);font-size:11px;font-weight:600;">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="#f59e0b"><circle cx="12" cy="12" r="10"/></svg>
+                        YOLOv8 Detection
+                    </span>
+                    <span style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:8px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);color:rgba(255,255,255,.5);font-size:11px;font-weight:600;">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="#f59e0b"><circle cx="12" cy="12" r="10"/></svg>
+                        Video Game
+                    </span>
+                </div>
+            </div>
+
+            <!-- Kanan: Video Carousel — file: geoai_app/static/gta_clip_1.mp4 s/d gta_clip_6.mp4 -->
+            <div class="gta-gif-wrap" style="flex-shrink:0;width:420px;">
+                <div style="position:relative;border-radius:16px;overflow:hidden;border:1px solid rgba(245,158,11,.28);box-shadow:0 0 40px rgba(245,158,11,.09),0 16px 48px rgba(0,0,0,.4);">
+                    <!-- Track -->
+                    <div style="overflow:hidden;">
+                        <div id="gta-track" style="display:flex;transition:transform .4s cubic-bezier(.4,0,.2,1);">
+                            <div style="flex:0 0 100%;min-width:0;">
+                                <video autoplay loop muted playsinline style="width:100%;height:236px;object-fit:cover;display:block;">
+                                    <source src="{% static 'gta_clip_1.mp4' %}" type="video/mp4">
+                                </video>
+                            </div>
+                            <div style="flex:0 0 100%;min-width:0;">
+                                <video loop muted playsinline style="width:100%;height:236px;object-fit:cover;display:block;">
+                                    <source src="{% static 'gta_clip_2.mp4' %}" type="video/mp4">
+                                </video>
+                            </div>
+                            <div style="flex:0 0 100%;min-width:0;">
+                                <video loop muted playsinline style="width:100%;height:236px;object-fit:cover;display:block;">
+                                    <source src="{% static 'gta_clip_3.mp4' %}" type="video/mp4">
+                                </video>
+                            </div>
+                            <div style="flex:0 0 100%;min-width:0;">
+                                <video loop muted playsinline style="width:100%;height:236px;object-fit:cover;display:block;">
+                                    <source src="{% static 'gta_clip_4.mp4' %}" type="video/mp4">
+                                </video>
+                            </div>
+                            <div style="flex:0 0 100%;min-width:0;">
+                                <video loop muted playsinline style="width:100%;height:236px;object-fit:cover;display:block;">
+                                    <source src="{% static 'gta_clip_5.mp4' %}" type="video/mp4">
+                                </video>
+                            </div>
+                            <div style="flex:0 0 100%;min-width:0;">
+                                <video loop muted playsinline style="width:100%;height:236px;object-fit:cover;display:block;">
+                                    <source src="{% static 'gta_clip_6.mp4' %}" type="video/mp4">
+                                </video>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Tombol Prev / Next -->
+                    <button class="gta-arrow" onclick="gtaPrev()" style="left:10px;" aria-label="Previous">
+                        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                    </button>
+                    <button class="gta-arrow" onclick="gtaNext()" style="right:10px;" aria-label="Next">
+                        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                    </button>
+                    <!-- Counter badge kiri atas -->
+                    <div id="gta-counter" style="position:absolute;top:10px;left:10px;padding:3px 9px;border-radius:6px;background:rgba(0,0,0,.6);border:1px solid rgba(245,158,11,.3);color:rgba(255,255,255,.85);font-size:10px;font-weight:700;letter-spacing:.04em;backdrop-filter:blur(4px);">01 / 06</div>
+                    <!-- Live badge kanan bawah -->
+                    <div style="position:absolute;bottom:10px;right:10px;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.65);border:1px solid rgba(245,158,11,.35);color:#f59e0b;font-size:10px;font-weight:700;letter-spacing:.06em;backdrop-filter:blur(4px);">● LIVE DETECTION</div>
+                </div>
+                <!-- Dots indicator -->
+                <div id="gta-dots" style="display:flex;justify-content:center;align-items:center;gap:6px;margin-top:12px;">
+                    <button class="gta-dot active" style="width:20px;" onclick="gtaGoTo(0)"></button>
+                    <button class="gta-dot" style="width:6px;" onclick="gtaGoTo(1)"></button>
+                    <button class="gta-dot" style="width:6px;" onclick="gtaGoTo(2)"></button>
+                    <button class="gta-dot" style="width:6px;" onclick="gtaGoTo(3)"></button>
+                    <button class="gta-dot" style="width:6px;" onclick="gtaGoTo(4)"></button>
+                    <button class="gta-dot" style="width:6px;" onclick="gtaGoTo(5)"></button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+
+<!-- ════ HUBUNGI KAMI ════ -->
+<section id="hubungi" style="background:#080e1a;padding:96px 0;position:relative;overflow:hidden;">
+    <!-- subtle grid bg -->
+    <div style="position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:48px 48px;pointer-events:none;"></div>
+    <!-- glow blobs -->
+    <div style="position:absolute;width:500px;height:500px;border-radius:50%;background:radial-gradient(circle,rgba(245,158,11,.06) 0%,transparent 70%);top:-120px;right:-100px;pointer-events:none;"></div>
+    <div style="position:absolute;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(99,102,241,.05) 0%,transparent 70%);bottom:-80px;left:-80px;pointer-events:none;"></div>
+
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative">
+
+        <!-- Header -->
+        <div class="text-center mb-14" data-animate>
+            <span class="section-chip">Bantuan</span>
+            <h2 class="font-display text-3xl sm:text-4xl font-bold mt-4 mb-4" style="color:#fff;">Hubungi Kami</h2>
+            <p style="color:rgba(255,255,255,.4);font-size:15px;">Ada pertanyaan, laporan teknis, atau saran? Kami siap mendengar.</p>
+        </div>
+
+        <!-- Two-column layout -->
+        <div style="display:grid;grid-template-columns:1fr 1.5fr;gap:40px;align-items:start;" class="hubungi-grid">
+
+            <!-- Kiri: info kontak -->
+            <div data-animate>
+                <h3 class="font-display font-bold text-xl mb-2" style="color:#fff;">Mari Terhubung</h3>
+                <p style="color:rgba(255,255,255,.4);font-size:14px;line-height:1.75;margin-bottom:32px;">Tim kami siap membantu — baik untuk kendala teknis, pertanyaan tentang sistem, maupun masukan pengembangan.</p>
+
+                <!-- Info items -->
+                <div style="display:flex;flex-direction:column;gap:20px;">
+                    <div style="display:flex;align-items:flex-start;gap:14px;">
+                        <div style="width:40px;height:40px;border-radius:12px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.2);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#f59e0b" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        </div>
+                        <div>
+                            <p style="font-size:13px;font-weight:700;color:#fff;margin:0 0 2px;">Lokasi</p>
+                            <p style="font-size:13px;color:rgba(255,255,255,.4);margin:0;line-height:1.6;">Universitas Musamus, Merauke<br>Papua Selatan, Indonesia</p>
+                        </div>
+                    </div>
+                    <div style="display:flex;align-items:flex-start;gap:14px;">
+                        <div style="width:40px;height:40px;border-radius:12px;background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.2);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#818cf8" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                        </div>
+                        <div>
+                            <p style="font-size:13px;font-weight:700;color:#fff;margin:0 0 2px;">Email</p>
+                            <p style="font-size:13px;color:rgba(255,255,255,.4);margin:0;">geovision@unmus.ac.id</p>
+                        </div>
+                    </div>
+                    <div style="display:flex;align-items:flex-start;gap:14px;">
+                        <div style="width:40px;height:40px;border-radius:12px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#4ade80" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        </div>
+                        <div>
+                            <p style="font-size:13px;font-weight:700;color:#fff;margin:0 0 2px;">Jam Respons</p>
+                            <p style="font-size:13px;color:rgba(255,255,255,.4);margin:0;">Senin – Jumat, 08.00 – 16.00 WIT</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kanan: form -->
+            <div data-animate style="background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:24px;padding:32px;" id="hubungi-form-wrap">
+                <h3 class="font-display font-bold text-lg mb-6" style="color:#fff;">Kirim Pesan</h3>
+                <div style="display:flex;flex-direction:column;gap:16px;">
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;" class="hubungi-name-grid">
+                        <div>
+                            <label style="display:block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.35);margin-bottom:7px;">Nama</label>
+                            <input id="hk-nama" type="text" placeholder="Nama Anda" style="width:100%;padding:10px 14px;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.1);border-radius:12px;font-size:13px;color:#fff;outline:none;box-sizing:border-box;transition:border-color .2s;" onfocus="this.style.borderColor='rgba(245,158,11,.4)'" onblur="this.style.borderColor='rgba(255,255,255,.1)'" autocomplete="off">
+                        </div>
+                        <div>
+                            <label style="display:block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.35);margin-bottom:7px;">Email <span style="color:rgba(255,255,255,.2);font-weight:400;text-transform:none;">(opsional)</span></label>
+                            <input id="hk-email" type="email" placeholder="email@contoh.com" style="width:100%;padding:10px 14px;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.1);border-radius:12px;font-size:13px;color:#fff;outline:none;box-sizing:border-box;transition:border-color .2s;" onfocus="this.style.borderColor='rgba(245,158,11,.4)'" onblur="this.style.borderColor='rgba(255,255,255,.1)'" autocomplete="off">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.35);margin-bottom:7px;">Jenis Masalah <span style="color:#f59e0b;">*</span></label>
+                        <select id="hk-jenis" style="width:100%;padding:10px 14px;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.1);border-radius:12px;font-size:13px;color:#fff;outline:none;box-sizing:border-box;transition:border-color .2s;" onfocus="this.style.borderColor='rgba(245,158,11,.4)'" onblur="this.style.borderColor='rgba(255,255,255,.1)'">
+                            <option value="" style="background:#0f1e35;">-- Pilih topik --</option>
+                            <option value="LAPORAN_TIDAK_MUNCUL" style="background:#0f1e35;">Laporan tidak muncul di peta</option>
+                            <option value="ERROR_BUG" style="background:#0f1e35;">Error / bug pada website</option>
+                            <option value="DATA_TIDAK_AKURAT" style="background:#0f1e35;">Data tidak akurat</option>
+                            <option value="LAINNYA" style="background:#0f1e35;">Lainnya / pertanyaan umum</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.35);margin-bottom:7px;">Pesan <span style="color:#f59e0b;">*</span></label>
+                        <textarea id="hk-pesan" rows="5" placeholder="Tuliskan pertanyaan atau masukan Anda di sini..." style="width:100%;padding:10px 14px;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.1);border-radius:12px;font-size:13px;color:#fff;outline:none;resize:vertical;font-family:inherit;box-sizing:border-box;transition:border-color .2s;min-height:110px;" onfocus="this.style.borderColor='rgba(245,158,11,.4)'" onblur="this.style.borderColor='rgba(255,255,255,.1)'" placeholder="Tuliskan pertanyaan atau masukan Anda di sini..."></textarea>
+                    </div>
+
+                    <p id="hk-error" style="display:none;font-size:12px;color:#f87171;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.2);border-radius:8px;padding:8px 12px;margin:0;"></p>
+
+                    <button onclick="submitHubungi()" id="hk-btn" style="width:100%;padding:13px;border:none;border-radius:14px;background:linear-gradient(135deg,#f59e0b,#f97316);color:#0f172a;font-weight:800;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:opacity .15s;" onmouseover="this.style.opacity='.88'" onmouseout="this.style.opacity='1'">
+                        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+                        Kirim Pesan
+                    </button>
+                </div>
+            </div>
+
+            <!-- Success state (tersembunyi, muncul setelah kirim) -->
+            <div id="hubungi-success" style="display:none;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:24px;padding:48px 32px;text-align:center;">
+                <div style="width:64px;height:64px;border-radius:50%;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.25);display:flex;align-items:center;justify-content:center;margin:0 auto 20px;">
+                    <svg width="30" height="30" fill="none" viewBox="0 0 24 24" stroke="#4ade80" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                </div>
+                <p style="font-weight:800;font-size:18px;color:#fff;margin:0 0 12px;">Pesan Terkirim!</p>
+                <p style="font-size:13px;color:rgba(255,255,255,.4);margin:0 0 24px;">Tim kami akan membaca dan merespons pesanmu secepatnya.</p>
+                <button onclick="resetHubungi()" style="padding:10px 28px;border:1px solid rgba(255,255,255,.15);border-radius:12px;background:transparent;color:rgba(255,255,255,.6);font-weight:600;font-size:13px;cursor:pointer;">Kirim Pesan Lain</button>
+            </div>
+
+        </div>
+    </div>
+</section>
+
+<style>
+@media(max-width:768px){
+    .hubungi-grid { grid-template-columns:1fr !important; }
+    .hubungi-name-grid { grid-template-columns:1fr !important; }
+}
+</style>
+
+<script>
+async function submitHubungi() {
+    const jenis = document.getElementById('hk-jenis').value;
+    const pesan = document.getElementById('hk-pesan').value.trim();
+    const nama  = document.getElementById('hk-nama').value.trim();
+    const email = document.getElementById('hk-email').value.trim();
+    const errEl = document.getElementById('hk-error');
+    const btn   = document.getElementById('hk-btn');
+
+    errEl.style.display = 'none';
+    if (!jenis) { errEl.textContent = 'Pilih jenis masalah / topik terlebih dahulu.'; errEl.style.display = 'block'; return; }
+    if (!pesan) { errEl.textContent = 'Pesan tidak boleh kosong.'; errEl.style.display = 'block'; return; }
+
+    btn.disabled = true;
+    btn.style.opacity = '.6';
+    btn.innerHTML = '<svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" style="animation:spin 1s linear infinite"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg> Mengirim...';
+
+    try {
+        const res  = await fetch('/api/bantuan/', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ jenis_masalah:jenis, deskripsi:pesan, nama, email }) });
+        const data = await res.json();
+        if (data.sukses) {
+            document.getElementById('hk-tiket').textContent = data.nomor_tiket;
+            document.getElementById('hubungi-form-wrap').style.display = 'none';
+            document.getElementById('hubungi-success').style.display = '';
+        } else {
+            errEl.textContent = data.pesan || 'Terjadi kesalahan, coba lagi.';
+            errEl.style.display = 'block';
+            resetBtn();
+        }
+    } catch {
+        errEl.textContent = 'Koneksi gagal, periksa jaringan Anda.';
+        errEl.style.display = 'block';
+        resetBtn();
+    }
+}
+function resetBtn() {
+    const btn = document.getElementById('hk-btn');
+    btn.disabled = false; btn.style.opacity = '1';
+    btn.innerHTML = '<svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg> Kirim Pesan';
+}
+function resetHubungi() {
+    document.getElementById('hk-jenis').value = '';
+    document.getElementById('hk-pesan').value = '';
+    document.getElementById('hk-nama').value  = '';
+    document.getElementById('hk-email').value = '';
+    document.getElementById('hk-error').style.display = 'none';
+    document.getElementById('hubungi-form-wrap').style.display = '';
+    document.getElementById('hubungi-success').style.display = 'none';
+    resetBtn();
+}
+</script>
+
+
+
+<!-- ════ VIDEO MODAL ════ -->
+<div id="video-modal" class="hidden fixed inset-0 z-[9999] flex items-center justify-center p-4" onclick="tutupVideoModal(event)">
+    <div id="video-backdrop" class="absolute inset-0 bg-black/80 backdrop-blur-sm transition-opacity duration-300 opacity-0"></div>
+    <div id="video-box" class="relative z-10 w-full max-w-4xl transition-all duration-300 opacity-0 scale-95">
+        <button onclick="tutupVideoModal()" type="button" class="absolute -top-10 right-0 text-white/70 hover:text-white flex items-center gap-1.5 text-sm font-medium transition-colors">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            Tutup
+        </button>
+        <div class="rounded-2xl overflow-hidden shadow-2xl aspect-video bg-black">
+            <iframe id="video-iframe" class="w-full h-full" src="" title="GeoVision Merauke"
+                    frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+/* ── Hero: matrix glyph "+"/"·" reaktif kursor (sensor spotlight, tema gold) ── */
+(function heroMatrix(){
+    const hero = document.querySelector('.hero-section');
+    if (!hero) return;
+
+    const finePointer  = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+    const canvas = document.createElement('canvas');
+    canvas.className = 'hero-matrix';
+    hero.insertBefore(canvas, hero.firstChild);
+    const ctx = canvas.getContext('2d');
+
+    const GOLD = '251,191,36';   // #fbbf24 (gold-400 tema — lebih terang/kentara)
+    const HL   = '252,211,77';   // #fcd34d (gold-300) highlight di dekat kursor
+    const GAP  = 28;             // jarak antar glyph (px)
+    const R    = 190;            // radius "sensor" di sekitar kursor
+    let W=0, H=0, cells=[];
+
+    function build(){
+        const r   = hero.getBoundingClientRect();
+        const DPR = Math.min(window.devicePixelRatio || 1, 2);
+        W = r.width; H = r.height;
+        canvas.width  = Math.round(W*DPR);
+        canvas.height = Math.round(H*DPR);
+        canvas.style.width  = W+'px';
+        canvas.style.height = H+'px';
+        ctx.setTransform(DPR,0,0,DPR,0,0);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 13px monospace';
+        const cols = Math.ceil(W/GAP)+1, rows = Math.ceil(H/GAP)+1;
+        cells = [];
+        for (let j=0;j<rows;j++){
+            for (let i=0;i<cols;i++){
+                const x = i*GAP, y = j*GAP;
+                const rnd = Math.abs((Math.sin(i*12.9898 + j*78.233)*43758.5453) % 1);
+                cells.push({
+                    x, y,
+                    glyph: rnd > 0.82 ? '×' : '+',   // bersudut, bukan bulat (hindari pemicu trypophobia)
+                    base:  Math.pow(Math.min(x,W)/W, 2.2),   // kiri (area teks) redup → kanan makin terang
+                    phase: rnd*6.283,
+                });
+            }
+        }
+    }
+
+    let mx=-9999, my=-9999, tmx=-9999, tmy=-9999, t=0, raf=null;
+
+    function frame(){
+        t += 0.016;
+        mx += (tmx-mx)*0.12;  my += (tmy-my)*0.12;   // kursor dikejar halus (lerp)
+        ctx.clearRect(0,0,W,H);
+        for (let k=0;k<cells.length;k++){
+            const c = cells[k];
+            const wave = 0.5 + 0.5*Math.sin(t*1.15 - (c.x + c.y)*0.011 + c.phase);  // gelombang menyapu → animasi jelas
+            let a = c.base * (0.42 + 0.42*wave);                                     // ambient lebih kontras
+            let near = 0;
+            const dx=c.x-mx, dy=c.y-my, d2=dx*dx+dy*dy;
+            if (d2 < R*R){ near = 1 - Math.sqrt(d2)/R; a += near*near*1.15; }         // sensor spotlight kursor
+            if (a < 0.03) continue;
+            if (a > 1) a = 1;
+            ctx.fillStyle = `rgba(${near>0.35?HL:GOLD},${a.toFixed(3)})`;             // dekat kursor → lebih terang
+            ctx.fillText(c.glyph, c.x, c.y);
+        }
+        raf = requestAnimationFrame(frame);
+    }
+
+    build();
+    // Selalu beranimasi (sesuai permintaan). Sensor kursor aktif bila ada pointer presisi (desktop).
+    if (finePointer){
+        hero.addEventListener('pointermove', (e)=>{ const r=hero.getBoundingClientRect(); tmx=e.clientX-r.left; tmy=e.clientY-r.top; }, {passive:true});
+        hero.addEventListener('pointerleave', ()=>{ tmx=-9999; tmy=-9999; }, {passive:true});
+    }
+    raf = requestAnimationFrame(frame);
+
+    let rt;
+    window.addEventListener('resize', ()=>{ clearTimeout(rt); rt = setTimeout(build, 200); }, {passive:true});
+})();
+
+/* ── Mini Map ── */
+async function loadMiniMap() {
+    const loading = document.getElementById('minimap-loading');
+    try {
+        const map = L.map('mini-map', { center:[-8.4957,140.3930], zoom:14, scrollWheelZoom:false, zoomControl:false });
+        L.control.zoom({ position:'bottomright' }).addTo(map);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{ maxZoom:19, attribution:'© OSM © CARTO' }).addTo(map);
+        const cluster = L.markerClusterGroup({
+            chunkedLoading:true, maxClusterRadius:40,
+            iconCreateFunction:(c)=>L.divIcon({ html:`<div style="width:36px;height:36px;border-radius:50%;background:#1e3a5f;color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;border:2px solid white;box-shadow:0 2px 8px rgba(30,58,95,.35);">${c.getChildCount()}</div>`,className:'',iconSize:[36,36],iconAnchor:[18,18] })
+        });
+        map.addLayer(cluster);
+        const WARNA = { LUBANG:'#ef4444', RETAK:'#f97316', DEFAULT:'#94a3b8' };
+        const LABEL_JENIS = { LUBANG:'Lubang', RETAK:'Retak' };
+        const LABEL_STATUS = { MENUNGGU:'Menunggu Verifikasi', DIVERIFIKASI:'Diverifikasi', DALAM_PERBAIKAN:'Dalam Perbaikan', SELESAI:'Selesai Ditangani' };
+        const res = await fetch('/api/laporan/?per_page=200');
+        if (!res.ok) throw new Error();
+        const json = await res.json();
+        (json.data||[]).forEach(lap => {
+            const lat=parseFloat(lap.latitude), lon=parseFloat(lap.longitude);
+            if (isNaN(lat)||isNaN(lon)) return;
+            const warna = WARNA[lap.jenis_kerusakan]||WARNA.DEFAULT;
+            const icon = L.divIcon({ html:`<div style="width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${warna};border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,.25);"></div>`,className:'',iconSize:[22,30],iconAnchor:[11,30],popupAnchor:[0,-30] });
+            const petaUrl = `/peta/?lat=${lat}&lon=${lon}&id=${lap.id}`;
+            const popup = `<div class="geo-popup"><div class="geo-popup-header"><div class="geo-popup-jenis">${LABEL_JENIS[lap.jenis_kerusakan]||'Kerusakan Jalan'}</div><div class="geo-popup-status">${LABEL_STATUS[lap.status]||lap.status}</div></div><a href="${petaUrl}" class="geo-popup-link"><svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>Kunjungi di Peta</a></div>`;
+            L.marker([lat,lon],{icon}).bindPopup(popup, {maxWidth:220}).addTo(cluster);
+        });
+        loading.style.opacity='0'; setTimeout(()=>loading.style.display='none',300);
+    } catch(e) { loading.innerHTML='<span class="text-red-500 text-sm font-semibold">Gagal memuat peta.</span>'; }
+}
+
+/* ── Statistik ── */
+async function loadStatistik() {
+    const loading=document.getElementById('stats-loading'), grid=document.getElementById('stats-grid');
+    const error=document.getElementById('stats-error'), status=document.getElementById('stats-status');
+    try {
+        const res=await fetch('/api/statistik/'); if (!res.ok) throw new Error();
+        const data=await res.json();
+        const total=data.total_laporan||0;
+        const selesai=data.per_status?.SELESAI||0;
+        const lubang=data.per_jenis_kerusakan?.LUBANG||0;
+        const retak=data.per_jenis_kerusakan?.RETAK||0;
+        const diproses=(data.per_status?.DIVERIFIKASI||0)+(data.per_status?.DALAM_PERBAIKAN||0);
+        const menunggu=data.per_status?.MENUNGGU||0;
+
+        animateCount('stat-total',total); animateCount('stat-lubang',lubang);
+        animateCount('stat-retak',retak);
+        animateCount('stat-menunggu',menunggu); animateCount('stat-diproses',diproses);
+        animateCount('stat-selesai-bar',selesai);
+        animateCount('sbar-total',total); animateCount('sbar-lubang',lubang);
+        animateCount('sbar-retak',retak); animateCount('sbar-selesai',selesai);
+
+        const h=document.getElementById('hero-total'), hs=document.getElementById('hero-selesai');
+        if(h) h.textContent=total; if(hs) hs.textContent=selesai;
+
+        if(loading) loading.classList.add('hidden'); if(grid) grid.classList.remove('hidden');
+        if(status){ status.style.display='flex'; status.classList.remove('hidden'); }
+    } catch(e) { if(loading) loading.classList.add('hidden'); if(error) error.classList.remove('hidden'); }
+}
+
+function animateCount(id, target) {
+    const el=document.getElementById(id); if(!el) return;
+    const start=performance.now();
+    function up(now){ const p=Math.min((now-start)/900,1); const e=1-Math.pow(1-p,3); el.textContent=Math.round(target*e); if(p<1) requestAnimationFrame(up); }
+    requestAnimationFrame(up);
+}
+
+/* ── Video Modal ── */
+const _YT_SRC = 'https://www.youtube.com/embed/H_RrvEUSK9w?si=S2vwH1utJRJ2pbOK&autoplay=1&rel=0';
+function bukaVideoModal() {
+    const m=document.getElementById('video-modal'), b=document.getElementById('video-backdrop'), x=document.getElementById('video-box'), f=document.getElementById('video-iframe');
+    f.src=_YT_SRC; m.classList.remove('hidden'); document.body.style.overflow='hidden';
+    requestAnimationFrame(()=>{ b.style.opacity='1'; x.style.opacity='1'; x.style.transform='scale(1)'; });
+}
+function tutupVideoModal(e) {
+    if (e && e.target!==document.getElementById('video-modal') && e.target!==document.getElementById('video-backdrop')) return;
+    const m=document.getElementById('video-modal'), b=document.getElementById('video-backdrop'), x=document.getElementById('video-box'), f=document.getElementById('video-iframe');
+    b.style.opacity='0'; x.style.opacity='0'; x.style.transform='scale(0.95)';
+    setTimeout(()=>{ m.classList.add('hidden'); f.src=''; document.body.style.overflow=''; }, 280);
+}
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'&&!document.getElementById('video-modal').classList.contains('hidden')) tutupVideoModal(); });
+
+/* ── GTA Carousel ── */
+(function() {
+    let idx = 0;
+    const TOTAL = 6;
+    let autoTimer = null;
+
+    function resetAuto() {
+        clearInterval(autoTimer);
+        autoTimer = setInterval(() => goTo(idx + 1), 10000);
+    }
+    function goTo(n) {
+        idx = ((n % TOTAL) + TOTAL) % TOTAL;
+        document.getElementById('gta-track').style.transform = 'translateX(-' + (idx * 100) + '%)';
+        document.getElementById('gta-counter').textContent = String(idx + 1).padStart(2,'0') + ' / 0' + TOTAL;
+        document.querySelectorAll('.gta-dot').forEach((d, i) => {
+            d.classList.toggle('active', i === idx);
+            d.style.width = i === idx ? '20px' : '6px';
+        });
+        document.querySelectorAll('#gta-track video').forEach((v, i) => {
+            if (i === idx) { v.play(); } else { v.pause(); }
+        });
+        resetAuto();
+    }
+    window.gtaGoTo = goTo;
+    window.gtaNext = () => goTo(idx + 1);
+    window.gtaPrev = () => goTo(idx - 1);
+    // Touch / swipe support
+    let touchX = 0;
+    const track = document.getElementById('gta-track');
+    if (track) {
+        track.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, { passive: true });
+        track.addEventListener('touchend', e => {
+            const diff = touchX - e.changedTouches[0].clientX;
+            if (Math.abs(diff) > 40) { diff > 0 ? window.gtaNext() : window.gtaPrev(); }
+        });
+    }
+    // Mulai auto-slide
+    resetAuto();
+})();
+
+/* ── FAQ ── */
+function toggleFaq(btn) {
+    const a=btn.nextElementSibling, icon=btn.querySelector('svg');
+    const isOpen=a.classList.contains('open');
+    document.querySelectorAll('.faq-a.open').forEach(el=>{ el.classList.remove('open'); el.previousElementSibling.querySelector('svg').style.transform=''; });
+    if (!isOpen) { a.classList.add('open'); icon.style.transform='rotate(180deg)'; }
+}
+
+document.addEventListener('DOMContentLoaded', ()=>{ loadStatistik(); loadMiniMap(); });
+setInterval(loadStatistik, 60000);
+</script>
+{% endblock %}

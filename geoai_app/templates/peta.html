@@ -109,6 +109,28 @@ footer { display:none !important; }
 input[type="checkbox"] { accent-color:#1e3a5f; cursor:pointer; }
 [data-theme="dark"] input[type="checkbox"] { accent-color:#f59e0b; }
 
+/* ── Modern filter chips ── */
+.filter-chk { position:absolute;opacity:0;width:0;height:0;pointer-events:none; }
+.filter-chip {
+    display:inline-flex; align-items:center; gap:4px;
+    padding:4px 11px; border-radius:20px; font-size:11px; font-weight:600;
+    cursor:pointer; transition:all .18s; user-select:none;
+    border:1.5px solid; white-space:nowrap;
+}
+.filter-chip .chip-dot { width:6px;height:6px;border-radius:50%;flex-shrink:0; }
+.filter-group-title { font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--sb-text3);margin:0 0 7px;display:block; }
+
+/* ── Laporan card modern ── */
+.laporan-card {
+    cursor:pointer; border-radius:12px; padding:10px 12px; margin-bottom:6px;
+    background:var(--sb-card-bg); border:1px solid var(--sb-card-bdr);
+    transition:all .18s; position:relative; overflow:hidden;
+}
+.laporan-card:hover { transform:translateY(-1px); box-shadow:0 4px 16px rgba(0,0,0,.08); }
+.laporan-card.active { box-shadow:0 4px 16px rgba(245,158,11,.15) !important; }
+[data-theme="dark"] .laporan-card:hover { box-shadow:0 4px 16px rgba(0,0,0,.3); }
+.laporan-card-accent { position:absolute;top:0;left:0;width:3px;height:100%;border-radius:3px 0 0 3px; }
+
 /* ── Leaflet popup ── */
 .leaflet-popup-content-wrapper { border-radius:14px !important; padding:0 !important; overflow:hidden; box-shadow:0 12px 40px rgba(0,0,0,0.15) !important; min-width:220px; }
 .leaflet-popup-content { margin:0 !important; width:auto !important; }
@@ -144,6 +166,65 @@ input[type="checkbox"] { accent-color:#1e3a5f; cursor:pointer; }
     #sidebar.collapsed { transform:translateX(-100%); }
     #fab-lokasi { bottom:5rem; }
 }
+
+/* ── Map empty state ── */
+#map-empty-state { display:none; position:absolute; inset:0; z-index:9; align-items:center; justify-content:center; pointer-events:none; padding-left:290px; }
+#map-empty-state.show { display:flex; }
+@media(max-width:640px){
+    #map-empty-state { padding-left:0; }
+}
+
+/* ═══════════════════════ MAP MARKERS & CLUSTERS ═══════════════════════ */
+/* Individual pin */
+.geo-pin { position:relative; width:30px; height:40px; }
+.geo-pin-body {
+    width:30px; height:30px; border-radius:50% 50% 50% 0;
+    transform:rotate(-45deg);
+    background:var(--pin);
+    border:3px solid #fff;
+    box-shadow:0 3px 10px rgba(0,0,0,0.3);
+    display:flex; align-items:center; justify-content:center;
+}
+.geo-pin-body span { transform:rotate(45deg); font-size:12px; line-height:1; }
+.geo-pin::after {
+    content:''; position:absolute; left:50%; bottom:-2px; transform:translateX(-50%);
+    width:12px; height:4px; border-radius:50%;
+    background:rgba(0,0,0,0.18); filter:blur(1px);
+}
+.geo-pin-pulse::before {
+    content:''; position:absolute; left:50%; top:15px; transform:translate(-50%,-50%);
+    width:22px; height:22px; border-radius:50%;
+    border:2px solid var(--pin); pointer-events:none;
+    animation:geoPinPulse 1.8s ease-out infinite;
+}
+@keyframes geoPinPulse {
+    0%   { transform:translate(-50%,-50%) scale(0.5); opacity:.7; }
+    100% { transform:translate(-50%,-50%) scale(2.3); opacity:0; }
+}
+
+/* Cluster bubbles */
+.geo-cluster-wrap { background:transparent !important; }
+.geo-cluster {
+    width:100%; height:100%; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    color:#fff; font-weight:800; font-family:'Plus Jakarta Sans',sans-serif;
+    border:3px solid rgba(255,255,255,0.92);
+    position:relative; transition:transform .2s ease;
+}
+.geo-cluster:hover { transform:scale(1.08); }
+.geo-cluster-inner { position:relative; z-index:1; }
+.geo-cluster-sm { background:linear-gradient(135deg,#2d5a8e,#1e3a5f); box-shadow:0 4px 14px rgba(30,58,95,0.45); font-size:14px; }
+.geo-cluster-md { background:linear-gradient(135deg,#1e3a5f,#101f34); box-shadow:0 5px 18px rgba(16,31,52,0.5);  font-size:16px; }
+.geo-cluster-lg { background:linear-gradient(135deg,#f59e0b,#f97316); box-shadow:0 6px 22px rgba(245,158,11,0.5); color:#0f172a; font-size:18px; }
+.geo-cluster-lg::before {
+    content:''; position:absolute; inset:-7px; border-radius:50%; z-index:0;
+    background:radial-gradient(circle, rgba(245,158,11,0.45), transparent 70%);
+    animation:geoClusterPulse 2.2s ease-in-out infinite;
+}
+@keyframes geoClusterPulse {
+    0%,100% { transform:scale(1);    opacity:.6; }
+    50%     { transform:scale(1.25); opacity:.15; }
+}
 </style>
 {% endblock %}
 
@@ -151,6 +232,17 @@ input[type="checkbox"] { accent-color:#1e3a5f; cursor:pointer; }
 <div style="position:relative;height:100%;width:100%;">
 
     <div id="map"></div>
+
+    <!-- Map empty state overlay -->
+    <div id="map-empty-state">
+        <div style="text-align:center;background:var(--sb-bg);border:1px solid var(--sb-border);border-radius:20px;padding:28px 36px;box-shadow:0 8px 32px rgba(0,0,0,0.12);backdrop-filter:blur(8px);max-width:260px;">
+            <div style="width:52px;height:52px;border-radius:16px;background:var(--sb-section);display:flex;align-items:center;justify-content:center;margin:0 auto 14px;">
+                <svg width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="color:var(--sb-text3);" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+            </div>
+            <p id="map-empty-title" style="font-size:14px;font-weight:700;color:var(--sb-text);margin:0 0 6px;">Belum ada laporan</p>
+            <p id="map-empty-sub" style="font-size:11px;color:var(--sb-text3);margin:0;line-height:1.6;">Belum ada laporan kerusakan yang tercatat.</p>
+        </div>
+    </div>
 
     <div id="map-loading">
         <div class="flex flex-col items-center gap-3">
@@ -162,82 +254,120 @@ input[type="checkbox"] { accent-color:#1e3a5f; cursor:pointer; }
     <!-- ══ SIDEBAR ══ -->
     <div id="sidebar">
 
-        <button id="sidebar-toggle" title="Toggle panel">
+        <button id="sidebar-toggle" title="Toggle panel" aria-label="Toggle panel laporan" aria-expanded="true">
             <svg id="toggle-icon" width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" style="color:var(--sb-text2);">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
             </svg>
         </button>
 
         <!-- Header -->
-        <div class="px-4 py-3.5" style="border-bottom:1px solid var(--sb-border);flex-shrink:0;">
-            <div class="flex items-center gap-2 mb-2">
-                <div class="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0" style="background:#e8eef6;">
-                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#1e3a5f" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+        <div style="padding:16px;border-bottom:1px solid var(--sb-border);flex-shrink:0;">
+            <!-- Title row -->
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+                <div style="width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#1e3a5f 0%,#2d5a8e 100%);display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 4px 12px rgba(30,58,95,0.3);">
+                    <svg width="17" height="17" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
                 </div>
-                <div>
-                    <h2 class="font-display font-bold text-sm leading-tight" style="color:var(--sb-text);">Peta Kerusakan Jalan</h2>
-                    <p class="text-xs" style="color:var(--sb-text3);">Kota Merauke — real-time</p>
+                <div style="flex:1;min-width:0;">
+                    <h2 class="font-display font-bold" style="font-size:13px;color:var(--sb-text);margin:0 0 2px;line-height:1.2;">Peta Kerusakan Jalan</h2>
+                    <div style="display:flex;align-items:center;gap:5px;">
+                        <span style="width:6px;height:6px;border-radius:50%;background:#22c55e;display:inline-block;animation:pulse 1.5s infinite;flex-shrink:0;"></span>
+                        <p style="font-size:10px;color:var(--sb-text3);margin:0;">Kota Merauke — real-time</p>
+                    </div>
                 </div>
-                <span id="total-badge" class="ml-auto text-xs font-bold px-2.5 py-0.5 rounded-full flex-shrink-0" style="background:#e8eef6;color:#1e3a5f;">0</span>
+                <div id="total-badge" style="background:linear-gradient(135deg,#f59e0b,#f97316);color:#0f172a;font-size:11px;font-weight:800;padding:3px 10px;border-radius:20px;flex-shrink:0;min-width:28px;text-align:center;">0</div>
             </div>
 
-            <!-- Theme toggle + reset row -->
-            <div class="flex items-center flex-wrap gap-2 mt-2.5">
-                <button id="theme-toggle">
-                    <svg id="theme-icon-sun" width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="5"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
-                    <svg id="theme-icon-moon" width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" class="hidden"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+            <!-- Control buttons row -->
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button id="theme-toggle" style="display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:20px;border:1px solid var(--sb-border);background:var(--toggle-bg);color:var(--toggle-icon-color);cursor:pointer;font-size:10px;font-weight:700;transition:all .18s;white-space:nowrap;" onmouseover="this.style.background='var(--sb-hover)'" onmouseout="this.style.background='var(--toggle-bg)'">
+                    <svg id="theme-icon-sun" width="11" height="11" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="5"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+                    <svg id="theme-icon-moon" width="11" height="11" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" class="hidden"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
                     <span id="theme-label">Mode Gelap</span>
                 </button>
-                <button id="btn-reset" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors" style="border-color:var(--sb-border);color:var(--sb-text2);background:var(--toggle-bg);" onmouseenter="this.style.background='var(--sb-hover)'" onmouseleave="this.style.background='var(--toggle-bg)'">Reset Filter</button>
-                <button id="btn-heatmap" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors flex items-center gap-1" style="border-color:var(--sb-border);color:var(--sb-text2);background:var(--toggle-bg);" title="Tampilkan / sembunyikan heatmap kerusakan">
-                    <svg width="11" height="11" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.879 16.121A3 3 0 1012.015 11L11 14H9c0 .768.293 1.536.879 2.121z"/></svg>
+                <button id="btn-reset" style="display:flex;align-items:center;gap:4px;padding:5px 10px;border-radius:20px;border:1px solid var(--sb-border);background:var(--toggle-bg);color:var(--toggle-icon-color);cursor:pointer;font-size:10px;font-weight:700;transition:all .18s;" onmouseover="this.style.background='var(--sb-hover)'" onmouseout="this.style.background='var(--toggle-bg)'">
+                    <svg width="10" height="10" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    Reset
+                </button>
+                <button id="btn-heatmap" style="display:flex;align-items:center;gap:4px;padding:5px 10px;border-radius:20px;border:1px solid var(--sb-border);background:var(--toggle-bg);color:var(--toggle-icon-color);cursor:pointer;font-size:10px;font-weight:700;transition:all .18s;">
+                    <svg width="10" height="10" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"/></svg>
                     Heatmap
                 </button>
             </div>
         </div>
 
         <!-- Filter -->
-        <div class="px-4 py-3 custom-scroll" style="max-height:42vh;border-bottom:1px solid var(--sb-border);flex-shrink:0;background:var(--filter-section-bg);">
+        <div class="custom-scroll" style="padding:14px 16px;border-bottom:1px solid var(--sb-border);flex-shrink:0;background:var(--filter-section-bg);">
 
-            <!-- Jenis -->
-            <div class="mb-1">
-                <button class="filter-section-btn" onclick="toggleFilter('filter-jenis-content','icon-jenis')">
-                    <span class="text-xs font-bold uppercase tracking-wider" style="color:var(--sb-text2);">Jenis Kerusakan</span>
-                    <svg id="icon-jenis" class="filter-icon open w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                </button>
-                <div id="filter-jenis-content" class="pb-2 space-y-2">
-                    <label class="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" value="LUBANG" class="filter-chk filter-chk-jenis w-3.5 h-3.5 rounded"><span class="text-sm" style="color:var(--sb-text2);">Lubang</span></label>
-                    <label class="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" value="RETAK" class="filter-chk filter-chk-jenis w-3.5 h-3.5 rounded"><span class="text-sm" style="color:var(--sb-text2);">Retak</span></label>
-                    <label class="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" value="DEGRADASI" class="filter-chk filter-chk-jenis w-3.5 h-3.5 rounded"><span class="text-sm" style="color:var(--sb-text2);">Degradasi</span></label>
+            <!-- Jenis Kerusakan -->
+            <div style="margin-bottom:12px;">
+                <span class="filter-group-title">Jenis Kerusakan</span>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                    <label>
+                        <input type="checkbox" value="LUBANG" class="filter-chk filter-chk-jenis">
+                        <span class="filter-chip" data-color="#ef4444" style="border-color:rgba(239,68,68,.25);color:#ef4444;background:rgba(239,68,68,.07);">
+                            <span class="chip-dot" style="background:#ef4444;"></span>Lubang
+                        </span>
+                    </label>
+                    <label>
+                        <input type="checkbox" value="RETAK" class="filter-chk filter-chk-jenis">
+                        <span class="filter-chip" data-color="#f97316" style="border-color:rgba(249,115,22,.25);color:#f97316;background:rgba(249,115,22,.07);">
+                            <span class="chip-dot" style="background:#f97316;"></span>Retak
+                        </span>
+                    </label>
                 </div>
             </div>
 
-            <div style="height:1px;background:var(--divider);margin:4px 0;"></div>
+            <div style="height:1px;background:var(--divider);margin:0 0 12px;"></div>
 
             <!-- Keparahan -->
-            <div class="mb-1">
-                <button class="filter-section-btn" onclick="toggleFilter('filter-keparahan-content','icon-keparahan')">
-                    <span class="text-xs font-bold uppercase tracking-wider" style="color:var(--sb-text2);">Tingkat Keparahan</span>
-                    <svg id="icon-keparahan" class="filter-icon open w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                </button>
-                <div id="filter-keparahan-content" class="pb-2 space-y-2">
-                    <label class="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" value="RINGAN" class="filter-chk filter-chk-keparahan w-3.5 h-3.5 rounded"><span class="text-sm" style="color:var(--sb-text2);">Ringan</span></label>
-                    <label class="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" value="SEDANG" class="filter-chk filter-chk-keparahan w-3.5 h-3.5 rounded"><span class="text-sm" style="color:var(--sb-text2);">Sedang</span></label>
-                    <label class="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" value="BERAT" class="filter-chk filter-chk-keparahan w-3.5 h-3.5 rounded"><span class="text-sm" style="color:var(--sb-text2);">Berat</span></label>
+            <div style="margin-bottom:12px;">
+                <span class="filter-group-title">Tingkat Keparahan</span>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                    <label>
+                        <input type="checkbox" value="RINGAN" class="filter-chk filter-chk-keparahan">
+                        <span class="filter-chip" data-color="#22c55e" style="border-color:rgba(34,197,94,.25);color:#22c55e;background:rgba(34,197,94,.07);">
+                            <span class="chip-dot" style="background:#22c55e;"></span>Ringan
+                        </span>
+                    </label>
+                    <label>
+                        <input type="checkbox" value="SEDANG" class="filter-chk filter-chk-keparahan">
+                        <span class="filter-chip" data-color="#f59e0b" style="border-color:rgba(245,158,11,.25);color:#f59e0b;background:rgba(245,158,11,.07);">
+                            <span class="chip-dot" style="background:#f59e0b;"></span>Sedang
+                        </span>
+                    </label>
+                    <label>
+                        <input type="checkbox" value="BERAT" class="filter-chk filter-chk-keparahan">
+                        <span class="filter-chip" data-color="#ef4444" style="border-color:rgba(239,68,68,.25);color:#ef4444;background:rgba(239,68,68,.07);">
+                            <span class="chip-dot" style="background:#ef4444;"></span>Berat
+                        </span>
+                    </label>
                 </div>
             </div>
 
-            <div style="height:1px;background:var(--divider);margin:4px 0;"></div>
+            <div style="height:1px;background:var(--divider);margin:0 0 12px;"></div>
 
             <!-- Status -->
             <div>
-                <button class="filter-section-btn" onclick="toggleFilter('filter-status-content','icon-status')">
-                    <span class="text-xs font-bold uppercase tracking-wider" style="color:var(--sb-text2);">Status Penanganan</span>
-                    <svg id="icon-status" class="filter-icon open w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                </button>
-                <div id="filter-status-content" class="pb-2 space-y-2">
-                    <label class="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" value="MENUNGGU" class="filter-chk filter-chk-status w-3.5 h-3.5 rounded"><span class="text-sm" style="color:var(--sb-text2);">Menunggu Verifikasi</span></label>
-                    <label class="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" value="DIVERIFIKASI" class="filter-chk filter-chk-status w-3.5 h-3.5 rounded"><span class="text-sm" style="color:var(--sb-text2);">Terverifikasi</span></label>
+                <span class="filter-group-title">Status Penanganan</span>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                    <label>
+                        <input type="checkbox" value="MENUNGGU" class="filter-chk filter-chk-status">
+                        <span class="filter-chip" data-color="#64748b" style="border-color:rgba(100,116,139,.25);color:var(--sb-text2);background:var(--sb-section);">
+                            <span class="chip-dot" style="background:#94a3b8;"></span>Menunggu
+                        </span>
+                    </label>
+                    <label>
+                        <input type="checkbox" value="DIVERIFIKASI" class="filter-chk filter-chk-status">
+                        <span class="filter-chip" data-color="#3b82f6" style="border-color:rgba(59,130,246,.25);color:#3b82f6;background:rgba(59,130,246,.07);">
+                            <span class="chip-dot" style="background:#3b82f6;"></span>Terverifikasi
+                        </span>
+                    </label>
+                    <label>
+                        <input type="checkbox" value="SELESAI" class="filter-chk filter-chk-status">
+                        <span class="filter-chip" data-color="#22c55e" style="border-color:rgba(34,197,94,.25);color:#22c55e;background:rgba(34,197,94,.07);">
+                            <span class="chip-dot" style="background:#22c55e;"></span>Selesai
+                        </span>
+                    </label>
                 </div>
             </div>
         </div>
@@ -250,7 +380,8 @@ input[type="checkbox"] { accent-color:#1e3a5f; cursor:pointer; }
             </div>
             <div id="list-empty" class="hidden text-center py-10">
                 <svg class="w-8 h-8 mx-auto mb-2" style="color:var(--sb-text3);" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <p class="text-xs" style="color:var(--sb-text3);">Tidak ada laporan ditemukan</p>
+                <p id="list-empty-title" class="text-xs font-semibold" style="color:var(--sb-text2);">Belum ada laporan</p>
+                <p id="list-empty-sub" class="text-xs mt-1" style="color:var(--sb-text3);">Belum ada laporan yang tercatat.</p>
             </div>
             <div id="list-items"></div>
         </div>
@@ -266,6 +397,15 @@ input[type="checkbox"] { accent-color:#1e3a5f; cursor:pointer; }
 
 </div>
 
+<!-- ══ IMAGE FULLSCREEN LIGHTBOX ══ -->
+<div id="img-lightbox" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.93);backdrop-filter:blur(10px);align-items:center;justify-content:center;" onclick="tutupLightbox()">
+    <button onclick="tutupLightbox();event.stopPropagation();" title="Tutup (Esc)" aria-label="Tutup lightbox" style="position:absolute;top:16px;right:16px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.15);cursor:pointer;display:flex;align-items:center;justify-content:center;color:white;transition:background .2s;" onmouseover="this.style.background='rgba(255,255,255,0.22)'" onmouseout="this.style.background='rgba(255,255,255,0.12)'">
+        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+    <img id="lightbox-img" src="" alt="Foto fullscreen" style="max-width:95vw;max-height:92vh;object-fit:contain;border-radius:10px;box-shadow:0 32px 80px rgba(0,0,0,.9);" onclick="event.stopPropagation()">
+    <p style="position:absolute;bottom:16px;left:0;right:0;text-align:center;color:rgba(255,255,255,0.35);font-size:11px;">Klik di luar gambar atau tekan Esc untuk menutup</p>
+</div>
+
 <!-- ══ FOTO LIGHTBOX MODAL ══ -->
 <div id="foto-modal" class="fixed inset-0 z-[10000] hidden items-start sm:items-center justify-center overflow-y-auto" style="padding:76px 12px 12px;">
     <div class="absolute inset-0 transition-opacity duration-300 opacity-0" id="foto-overlay" style="background:rgba(0,0,0,0.75);backdrop-filter:blur(6px);" onclick="tutupFoto()"></div>
@@ -279,16 +419,20 @@ input[type="checkbox"] { accent-color:#1e3a5f; cursor:pointer; }
             </h3>
             <div class="flex items-center gap-2">
                 <span id="foto-id-badge" class="text-[10px] text-white/40 font-mono"></span>
-                <button onclick="tutupFoto()" class="w-7 h-7 rounded-lg flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors">
+                <button onclick="tutupFoto()" aria-label="Tutup detail laporan" class="w-7 h-7 rounded-lg flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
         </div>
 
         <!-- Photo -->
-        <div id="foto-img-wrap" style="background:#0f172a;position:relative;max-height:55vw;overflow:hidden;">
+        <div id="foto-img-wrap" style="background:#0f172a;position:relative;max-height:55vw;overflow:hidden;cursor:zoom-in;" onclick="bukaLightbox(document.getElementById('foto-img').src)">
             <img id="foto-img" src="" alt="Foto kerusakan" style="width:100%;max-height:320px;object-fit:contain;display:block;">
             <div style="position:absolute;bottom:0;left:0;right:0;height:60px;background:linear-gradient(to top,rgba(0,0,0,0.5),transparent);pointer-events:none;"></div>
+            <!-- Tombol perbesar -->
+            <button onclick="bukaLightbox(document.getElementById('foto-img').src);event.stopPropagation();" title="Perbesar gambar" aria-label="Lihat foto ukuran penuh" style="position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:10px;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.15);cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);transition:background .2s;" onmouseover="this.style.background='rgba(0,0,0,0.75)'" onmouseout="this.style.background='rgba(0,0,0,0.5)'">
+                <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+            </button>
         </div>
         <div id="foto-noimg" class="hidden" style="background:#f8fafc;height:100px;display:flex;align-items:center;justify-content:center;gap:8px;color:#cbd5e1;">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
@@ -389,8 +533,8 @@ const ZOOM_DEFAULT   = 13;
 const ZOOM_MARKER    = 17;
 const REFRESH_MS     = 60000;
 
-const WARNA       = { LUBANG:'#ef4444', RETAK:'#f97316', DEGRADASI:'#eab308', DEFAULT:'#94a3b8' };
-const LABEL_JENIS = { LUBANG:'Lubang', RETAK:'Retak', DEGRADASI:'Degradasi' };
+const WARNA       = { LUBANG:'#ef4444', RETAK:'#f97316', DEFAULT:'#94a3b8' };
+const LABEL_JENIS = { LUBANG:'Lubang', RETAK:'Retak' };
 const LABEL_KEPARAHAN = { RINGAN:'Ringan', SEDANG:'Sedang', BERAT:'Berat' };
 const LABEL_STATUS    = { MENUNGGU:'Menunggu', DIVERIFIKASI:'Diverifikasi', DALAM_PERBAIKAN:'Dalam Perbaikan', SELESAI:'Selesai' };
 
@@ -398,35 +542,124 @@ const LABEL_STATUS    = { MENUNGGU:'Menunggu', DIVERIFIKASI:'Diverifikasi', DALA
 const map = L.map('map', { center:MERAUKE_CENTER, zoom:ZOOM_DEFAULT, zoomControl:false });
 L.control.zoom({ position:'bottomright' }).addTo(map);
 
-const lightLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'© OSM' });
-const darkLayer  = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom:19, attribution:'© CartoDB' });
+const lightLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright">OSM</a> © <a href="https://carto.com/attributions">CARTO</a>' });
+const darkLayer  = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright">OSM</a> © <a href="https://carto.com/attributions">CARTO</a>' });
 
 if (currentTheme === 'dark') darkLayer.addTo(map);
 else lightLayer.addTo(map);
 
 const clusterGroup = L.markerClusterGroup({
-    chunkedLoading:true, maxClusterRadius:40, spiderfyOnMaxZoom:true, spiderfyDistanceMultiplier:2,
+    chunkedLoading:true, maxClusterRadius:45, spiderfyOnMaxZoom:true, spiderfyDistanceMultiplier:1.8,
+    showCoverageOnHover:false, zoomToBoundsOnClick:false,
     iconCreateFunction:(cluster) => {
         const count = cluster.getChildCount();
+        // Jenjang ukuran & warna: kecil→navy, sedang→navy tua, padat→gold (hotspot)
+        let size, tier;
+        if (count < 10)      { size = 40; tier = 'sm'; }
+        else if (count < 25) { size = 52; tier = 'md'; }
+        else                 { size = 64; tier = 'lg'; }
         return L.divIcon({
-            html:`<div style="width:38px;height:38px;border-radius:50%;background:#1e3a5f;color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;border:3px solid white;box-shadow:0 2px 8px rgba(30,58,95,0.3);">${count}</div>`,
-            className:'', iconSize:[38,38], iconAnchor:[19,19],
+            html:`<div class="geo-cluster geo-cluster-${tier}"><span class="geo-cluster-inner">${count}</span></div>`,
+            className:'geo-cluster-wrap', iconSize:[size,size], iconAnchor:[size/2,size/2],
         });
     },
 });
 map.addLayer(clusterGroup);
 
-let semuaLaporan=[], markerMap={}, userMarker=null;
+/* ── Klik cluster: sekali klik langsung berguna (bukan cluster baru) ── */
+function popupClusterList(markers) {
+    const statusCfg = {
+        MENUNGGU:['#64748b','Menunggu'], DIVERIFIKASI:['#3b82f6','Terverifikasi'],
+        DALAM_PERBAIKAN:['#d97706','Perbaikan'], SELESAI:['#16a34a','Selesai'],
+    };
+    const rows = markers.slice(0, 40).map(m => {
+        const l = m._laporan; if (!l) return '';
+        const warna = WARNA[l.jenis_kerusakan] || WARNA.DEFAULT;
+        const tgl   = new Date(l.created_at).toLocaleDateString('id-ID',{day:'numeric',month:'short'});
+        const st    = statusCfg[l.status] || ['#64748b', l.status];
+        return `<button onclick="bukaFoto(${l.id})" style="width:100%;text-align:left;display:flex;align-items:center;gap:8px;padding:8px 10px;border:none;border-radius:9px;background:transparent;cursor:pointer;transition:background .15s;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+            <span style="width:9px;height:9px;border-radius:50%;background:${warna};flex-shrink:0;"></span>
+            <span style="flex:1;min-width:0;">
+                <span style="display:block;font-size:12px;font-weight:700;color:#1e3a5f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${LABEL_JENIS[l.jenis_kerusakan]||'Belum terdeteksi'}${l.report_count>1?` · ${l.report_count} pelapor`:''}</span>
+                <span style="display:block;font-size:10px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.alamat||`${parseFloat(l.latitude).toFixed(4)}, ${parseFloat(l.longitude).toFixed(4)}`} · ${tgl}</span>
+            </span>
+            <span style="flex-shrink:0;font-size:9px;font-weight:700;color:${st[0]};">${st[1]}</span>
+        </button>`;
+    }).join('');
+    const more = markers.length > 40 ? `<div style="padding:6px 10px;font-size:10px;color:#94a3b8;text-align:center;">+${markers.length-40} lainnya — perbesar peta untuk melihat</div>` : '';
+    return `<div style="min-width:236px;max-width:280px;font-family:'Plus Jakarta Sans',sans-serif;">
+        <div style="padding:10px 12px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;gap:7px;">
+            <span style="width:22px;height:22px;border-radius:50%;background:#1e3a5f;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${markers.length}</span>
+            <strong style="font-size:12px;color:#1e3a5f;">laporan di titik ini</strong>
+        </div>
+        <div style="max-height:244px;overflow-y:auto;padding:4px;">${rows}${more}</div>
+    </div>`;
+}
+
+clusterGroup.on('clusterclick', (e) => {
+    const cluster = e.layer;
+    const bounds  = cluster.getBounds();
+    // Perkiraan sebaran titik dalam cluster (meter)
+    const spread  = map.distance(bounds.getNorthWest(), bounds.getSouthEast());
+    // Titik menumpuk/berdekatan ATAU sudah zoom dekat → tampilkan daftar isinya langsung
+    if (spread < 60 || map.getZoom() >= 16) {
+        L.popup({ maxWidth:290, autoPanPadding:[24,24] })
+            .setLatLng(cluster.getLatLng())
+            .setContent(popupClusterList(cluster.getAllChildMarkers()))
+            .openOn(map);
+    } else {
+        // Titik tersebar → sekali klik zoom pas sampai terpisah
+        map.fitBounds(bounds, { padding:[80,80], maxZoom:18 });
+    }
+});
+
+/* ── Map Legend ── */
+const mapLegend = L.control({ position: 'topright' });
+mapLegend.onAdd = function() {
+    const div = L.DomUtil.create('div', '');
+    div.setAttribute('aria-label', 'Keterangan warna marker peta');
+    div.setAttribute('role', 'note');
+    div.style.cssText = 'background:var(--sb-bg);border:1px solid var(--sb-border);border-radius:12px;padding:10px 14px;font-family:"Plus Jakarta Sans",sans-serif;box-shadow:0 4px 16px rgba(0,0,0,0.08);cursor:default;';
+    div.innerHTML = `
+        <p style="font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--sb-text3);margin:0 0 8px;">Keterangan</p>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+            <div style="display:flex;align-items:center;gap:7px;"><span style="width:10px;height:10px;border-radius:50%;background:#ef4444;flex-shrink:0;box-shadow:0 0 0 2px white,0 0 0 3px rgba(239,68,68,0.35);"></span><span style="font-size:11px;font-weight:600;color:var(--sb-text);">Lubang</span></div>
+            <div style="display:flex;align-items:center;gap:7px;"><span style="width:10px;height:10px;border-radius:50%;background:#f97316;flex-shrink:0;box-shadow:0 0 0 2px white,0 0 0 3px rgba(249,115,22,0.35);"></span><span style="font-size:11px;font-weight:600;color:var(--sb-text);">Retak</span></div>
+        </div>
+        <div style="height:1px;background:var(--sb-border);margin:8px 0;"></div>
+        <div style="display:flex;align-items:center;gap:7px;">
+            <span style="width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#1e3a5f,#101f34);color:#fff;font-size:9px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:1.5px solid #fff;">5</span>
+            <span style="font-size:10px;color:var(--sb-text2);">Titik menumpuk — klik untuk buka</span>
+        </div>
+    `;
+    L.DomEvent.disableClickPropagation(div);
+    return div;
+};
+mapLegend.addTo(map);
+
+let semuaLaporan=[], markerMap={}, userMarker=null, hasFitBounds=false;
+
+/* Cek apakah URL memuat target lokasi spesifik (id / lat / lon) */
+function hasLocationParam(){
+    const p = new URLSearchParams(window.location.search);
+    return !!(p.get('id') || p.get('lat') || p.get('lon'));
+}
 
 /* ── Sidebar toggle ── */
 const sidebar    = document.getElementById('sidebar');
 const toggleIcon = document.getElementById('toggle-icon');
+const toggleBtn  = document.getElementById('sidebar-toggle');
 let sidebarOpen  = window.innerWidth > 640;
-if (!sidebarOpen) { sidebar.classList.add('collapsed'); toggleIcon.innerHTML='<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>'; }
+if (!sidebarOpen) {
+    sidebar.classList.add('collapsed');
+    toggleIcon.innerHTML='<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>';
+    toggleBtn.setAttribute('aria-expanded', 'false');
+}
 
-document.getElementById('sidebar-toggle').addEventListener('click', () => {
+toggleBtn.addEventListener('click', () => {
     sidebarOpen = !sidebarOpen;
     sidebar.classList.toggle('collapsed', !sidebarOpen);
+    toggleBtn.setAttribute('aria-expanded', sidebarOpen.toString());
     toggleIcon.innerHTML = sidebarOpen
         ? '<path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>'
         : '<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>';
@@ -454,14 +687,37 @@ function filterData() {
     renderData(filtered);
 }
 
-document.querySelectorAll('.filter-chk').forEach(chk => chk.addEventListener('change', filterData));
+/* ── Chip active state ── */
+function updateChipStyle(chk) {
+    const chip = chk.nextElementSibling;
+    if (!chip) return;
+    const color = chip.dataset.color || '#64748b';
+    if (chk.checked) {
+        chip.style.background = color;
+        chip.style.borderColor = color;
+        chip.style.color = '#ffffff';
+        chip.querySelector('.chip-dot').style.background = 'rgba(255,255,255,0.7)';
+    } else {
+        const origStyle = chip.getAttribute('style').replace(/background:[^;]+;/,'').replace(/border-color:[^;]+;/,'').replace(/color:[^;]+;/,'');
+        chip.setAttribute('style', chip.getAttribute('style'));
+        chip.style.background = color + '11';
+        chip.style.borderColor = color + '40';
+        chip.style.color = color;
+        const dot = chip.querySelector('.chip-dot');
+        if (dot) dot.style.background = color;
+    }
+}
+
+document.querySelectorAll('.filter-chk').forEach(chk => {
+    chk.addEventListener('change', () => { updateChipStyle(chk); filterData(); });
+});
 document.getElementById('btn-reset').addEventListener('click', () => {
-    document.querySelectorAll('.filter-chk').forEach(chk => chk.checked=false);
+    document.querySelectorAll('.filter-chk').forEach(chk => { chk.checked=false; updateChipStyle(chk); });
     filterData();
 });
 
 /* ── Markers ── */
-function buatIkon(jenis, isDuplikat=false) {
+function buatIkon(jenis, isDuplikat=false, keparahan=null) {
     const warna = WARNA[jenis] || WARNA.DEFAULT;
     if (isDuplikat) {
         // Ikon lebih kecil + transparan untuk laporan duplikat
@@ -470,9 +726,11 @@ function buatIkon(jenis, isDuplikat=false) {
             className:'', iconSize:[18,18], iconAnchor:[9,9], popupAnchor:[0,-12],
         });
     }
+    const glyph    = jenis==='LUBANG'?'⚠':jenis==='RETAK'?'⚡':'↓';
+    const pulseCls = keparahan==='BERAT' ? ' geo-pin-pulse' : '';
     return L.divIcon({
-        html:`<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${warna};border:3px solid white;box-shadow:0 3px 10px rgba(0,0,0,0.25);display:flex;align-items:center;justify-content:center;"><span style="transform:rotate(45deg);font-size:11px;line-height:1;">${jenis==='LUBANG'?'⚠':jenis==='RETAK'?'⚡':'↓'}</span></div>`,
-        className:'', iconSize:[30,40], iconAnchor:[15,40], popupAnchor:[0,-42],
+        html:`<div class="geo-pin${pulseCls}" style="--pin:${warna};"><div class="geo-pin-body"><span>${glyph}</span></div></div>`,
+        className:'', iconSize:[30,40], iconAnchor:[15,38], popupAnchor:[0,-40],
     });
 }
 
@@ -522,29 +780,40 @@ function buatCard(laporan) {
     const warna = WARNA[laporan.jenis_kerusakan] || WARNA.DEFAULT;
     const tgl   = new Date(laporan.created_at).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
     const div   = document.createElement('div');
-    const statusStyle = laporan.status==='MENUNGGU'?'background:#f1f5f9;color:#475569;':laporan.status==='DIVERIFIKASI'?'background:#dbeafe;color:#1e40af;':laporan.status==='DALAM_PERBAIKAN'?'background:#fef3c7;color:#92400e;':'background:#dcfce7;color:#166534;';
 
-    div.className = 'laporan-card cursor-pointer rounded-xl p-3 mb-1.5 transition-all';
-    div.style.cssText = `background:var(--sb-card-bg);border:1px solid var(--sb-card-bdr);border-left:3px solid ${warna};`;
+    const statusCfg = {
+        MENUNGGU:        {bg:'rgba(100,116,139,.1)',  color:'#64748b',  label:'Menunggu'},
+        DIVERIFIKASI:    {bg:'rgba(59,130,246,.12)',  color:'#3b82f6',  label:'Terverifikasi'},
+        DALAM_PERBAIKAN: {bg:'rgba(245,158,11,.12)',  color:'#d97706',  label:'Perbaikan'},
+        SELESAI:         {bg:'rgba(34,197,94,.12)',   color:'#16a34a',  label:'Selesai'},
+    };
+    const st = statusCfg[laporan.status] || statusCfg.MENUNGGU;
+    const keparahanColor = {RINGAN:'#22c55e',SEDANG:'#f59e0b',BERAT:'#ef4444'};
+    const kColor = keparahanColor[laporan.tingkat_keparahan] || '#94a3b8';
+
+    div.className = 'laporan-card';
     div.dataset.id = laporan.id;
 
     div.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-            <div style="flex:1;min-width:0;">
-                <p style="font-size:12px;font-weight:600;color:var(--sb-text);margin:0 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                    ${LABEL_JENIS[laporan.jenis_kerusakan]||'Belum terdeteksi'}${laporan.tingkat_keparahan?` · ${LABEL_KEPARAHAN[laporan.tingkat_keparahan]}`:''}
+        <div class="laporan-card-accent" style="background:${warna};"></div>
+        <div style="padding-left:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:5px;">
+                <p style="font-size:12px;font-weight:700;color:var(--sb-text);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">
+                    ${LABEL_JENIS[laporan.jenis_kerusakan]||'Belum terdeteksi'}
                 </p>
-                <p style="font-size:10px;color:var(--sb-text3);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                    ${laporan.alamat||`${parseFloat(laporan.latitude).toFixed(4)}, ${parseFloat(laporan.longitude).toFixed(4)}`}
-                </p>
+                <span style="flex-shrink:0;font-size:9px;font-weight:700;padding:2px 8px;border-radius:20px;white-space:nowrap;background:${st.bg};color:${st.color};">${st.label}</span>
             </div>
-            <span style="flex-shrink:0;font-size:9px;font-weight:700;padding:2px 8px;border-radius:20px;white-space:nowrap;${statusStyle}">${LABEL_STATUS[laporan.status]||laporan.status}</span>
+            <p style="font-size:10px;color:var(--sb-text3);margin:0 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                ${laporan.alamat||`${parseFloat(laporan.latitude).toFixed(4)}, ${parseFloat(laporan.longitude).toFixed(4)}`}
+            </p>
+            <div style="display:flex;align-items:center;gap:6px;">
+                ${laporan.tingkat_keparahan?`<span style="font-size:9px;font-weight:700;padding:1.5px 7px;border-radius:10px;background:${kColor}18;color:${kColor};">${LABEL_KEPARAHAN[laporan.tingkat_keparahan]}</span>`:''}
+                <span style="font-size:9px;color:var(--sb-text3);">${tgl}</span>
+                ${laporan.report_count>1?`<span style="font-size:9px;font-weight:700;color:#3b82f6;margin-left:auto;">${laporan.report_count} pelapor</span>`:''}
+            </div>
         </div>
-        <p style="font-size:10px;color:var(--sb-text3);margin:4px 0 0;">${tgl}</p>
     `;
     div.addEventListener('click', ()=>zoomKeMarker(laporan.id));
-    div.addEventListener('mouseenter', () => { if(!div.classList.contains('active')) div.style.background='var(--sb-card-hov)'; });
-    div.addEventListener('mouseleave', () => { if(!div.classList.contains('active')) div.style.background='var(--sb-card-bg)'; });
     return div;
 }
 
@@ -609,6 +878,21 @@ function bukaFoto(id) {
     });
 }
 
+/* ── Lightbox fullscreen ── */
+function bukaLightbox(src) {
+    if (!src) return;
+    const lb = document.getElementById('img-lightbox');
+    document.getElementById('lightbox-img').src = src;
+    lb.style.display = 'flex';
+    document.addEventListener('keydown', _lbEscPeta);
+}
+function tutupLightbox() {
+    document.getElementById('img-lightbox').style.display = 'none';
+    document.getElementById('lightbox-img').src = '';
+    document.removeEventListener('keydown', _lbEscPeta);
+}
+function _lbEscPeta(e) { if (e.key === 'Escape') tutupLightbox(); }
+
 function tutupFoto() {
     const modal   = document.getElementById('foto-modal');
     const box     = document.getElementById('foto-box');
@@ -649,17 +933,48 @@ function renderData(data) {
         const lat=parseFloat(laporan.latitude),lon=parseFloat(laporan.longitude);
         if (isNaN(lat)||isNaN(lon)) return;
         const isDuplikat = laporan.parent_id !== null && laporan.parent_id !== undefined;
-        const marker=L.marker([lat,lon],{icon:buatIkon(laporan.jenis_kerusakan, isDuplikat)});
+        const marker=L.marker([lat,lon],{icon:buatIkon(laporan.jenis_kerusakan, isDuplikat, laporan.tingkat_keparahan)});
+        marker._laporan = laporan;
         marker.bindPopup(buatPopup(laporan, isDuplikat),{maxWidth:280});
         clusterGroup.addLayer(marker);
         markerMap[laporan.id]=marker;
     });
 
-    const listEl=document.getElementById('list-items'),emptyEl=document.getElementById('list-empty');
-    listEl.innerHTML='';
-    if (data.length===0) { emptyEl.classList.remove('hidden'); }
-    else { emptyEl.classList.add('hidden'); data.forEach(lap=>listEl.appendChild(buatCard(lap))); }
-    document.getElementById('total-badge').textContent=data.length;
+    const listEl      = document.getElementById('list-items');
+    const emptyEl     = document.getElementById('list-empty');
+    const mapEmptyEl  = document.getElementById('map-empty-state');
+    listEl.innerHTML  = '';
+
+    if (data.length === 0) {
+        const hasFilter = document.querySelectorAll('.filter-chk:checked').length > 0;
+        const title     = hasFilter ? 'Tidak ada yang cocok' : 'Belum ada laporan';
+        const sub       = hasFilter
+            ? 'Coba ubah atau hapus filter untuk melihat laporan lainnya.'
+            : 'Belum ada laporan kerusakan yang tercatat.';
+        document.getElementById('list-empty-title').textContent = title;
+        document.getElementById('list-empty-sub').textContent   = sub;
+        document.getElementById('map-empty-title').textContent  = title;
+        document.getElementById('map-empty-sub').textContent    = sub;
+        emptyEl.classList.remove('hidden');
+        mapEmptyEl.classList.add('show');
+    } else {
+        emptyEl.classList.add('hidden');
+        mapEmptyEl.classList.remove('show');
+        data.forEach(lap => listEl.appendChild(buatCard(lap)));
+        // Bingkai semua titik saat pertama kali dimuat agar peta tidak terlihat "kosong".
+        // Hanya sekali, dan tidak menimpa jika URL menargetkan lokasi spesifik.
+        if (!hasFitBounds && !hasLocationParam()) {
+            try {
+                const b = clusterGroup.getBounds();
+                if (b && b.isValid()) {
+                    const padLeft = (sidebarOpen && window.innerWidth > 640) ? 330 : 50;
+                    map.fitBounds(b, { paddingTopLeft:[padLeft,70], paddingBottomRight:[60,70], maxZoom:16 });
+                }
+            } catch(e){}
+            hasFitBounds = true;
+        }
+    }
+    document.getElementById('total-badge').textContent = data.length;
 }
 
 async function fetchLaporan(isRefresh=false) {

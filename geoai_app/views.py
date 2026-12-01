@@ -36,6 +36,7 @@ from rest_framework.response import Response
 from .models import (
     LaporanJalan, JenisKerusakan, TingkatKeparahan, StatusLaporan,
     KelasJalan, ValidasiAI, RiwayatStatus,
+    LaporanMasalah, JenisMasalah,
 )
 from ultralytics import YOLO
 
@@ -53,6 +54,24 @@ _MIN_BOX_AREA_RT     = 0.005   # 0.5% untuk deteksi realtime
 _MIN_BOX_AREA_UPLOAD = 0.003   # 0.3% untuk foto upload
 # Maksimum luas bounding box — orang/wajah dekat kamera menghasilkan box sangat besar
 _MAX_BOX_AREA_RT     = 0.35    # lebih dari 35% frame = bukan jalan rusak
+_MAX_BOX_AREA_UPLOAD = 0.65   # lebih dari 65% frame = orang/objek besar bukan kerusakan jalan
+
+# =============================================================================
+# PARAMETER DETEKSI YOLO — setel nilai di sini untuk eksperimen
+# =============================================================================
+# Ambang confidence minimum (0-1). Deteksi di bawah nilai ini dibuang.
+# Disetel untuk model best.pt terbaru: sebaran confidence valid ber-median ~0.60
+# tapi p25 ~0.29 (banyak pothole asli di 0.25-0.40). Ambang 0.40 lama membuang
+# ~10% recall foto; 0.30 menyeimbangkan recall vs false-positive.
+_CONF_UPLOAD   = 0.30   # foto upload (tahap ①-④)
+_CONF_FALLBACK = 0.20   # foto upload tahap ⑤ (fallback terakhir bila ①-④ nihil; bantu recall crack yang lemah)
+_CONF_REALTIME = 0.35   # deteksi realtime kamera — tetap ketat agar tidak berkedip/false-positive
+# Ambang IoU untuk NMS bawaan ultralytics — makin KECIL makin agresif
+# menggabungkan box yang tumpang tindih (coba 0.45 lalu 0.3)
+_IOU_NMS = 0.45
+# Pasca-proses LINTAS KELAS: jika dua box ber-IoU > nilai ini, box dengan
+# confidence lebih rendah dibuang (mencegah "Retak" & "Lubang" bertumpuk)
+_IOU_MERGE = 0.60
 
 # Warna bounding box konsisten dengan frontend DETECT_WARNA di laporan.html
 _WARNA_BOX = {
@@ -82,6 +101,57 @@ _SKOR_KELAS = {
 }
 
 _URUTAN_KEPARAHAN = [TingkatKeparahan.RINGAN, TingkatKeparahan.SEDANG, TingkatKeparahan.BERAT]
+
+
+# =============================================================================
+# TILING INFERENCE — mendeteksi kerusakan luas/halus yang terlewat single-shot
+# =============================================================================
+
+class _TileBox:
+    """
+    Bungkus hasil tiling agar kompatibel dengan interface YOLO box.
+    Mendukung: cls[0].item(), conf[0].item(),
+               xyxyn[0].tolist(), xyxyn[0][i].item(),
+               xyxy[0].tolist(), xyxy[0][i].item()
+    """
+    def __init__(self, cid, conf_v, x1n, y1n, x2n, y2n, img_w, img_h):
+        self._cls  = np.array([cid],    dtype=np.int32)
+        self._conf = np.array([conf_v], dtype=np.float32)
+        self._xyn  = np.array([x1n, y1n, x2n, y2n],                         dtype=np.float32)
+        self._xy   = np.array([x1n * img_w, y1n * img_h,
+                                x2n * img_w, y2n * img_h], dtype=np.float32)
+
+    @property
+    def cls(self):   return [self._cls]
+    @property
+    def conf(self):  return [self._conf]
+    @property
+    def xyxyn(self): return [self._xyn]
+    @property
+    def xyxy(self):  return [self._xy]
+
+
+def _tile_iou(a, b):
+    """IoU antara dua box berformat [x1n, y1n, x2n, y2n]."""
+    ix1 = max(a[0], b[0]); iy1 = max(a[1], b[1])
+    ix2 = min(a[2], b[2]); iy2 = min(a[3], b[3])
+    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+    union = (a[2]-a[0])*(a[3]-a[1]) + (b[2]-b[0])*(b[3]-b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def _nms_tile_boxes(boxes, iou_thresh=_IOU_NMS):
+    """Greedy NMS lintas kelas — pertahankan box ber-confidence tertinggi,
+    buang box lain yang tumpang tindih melebihi iou_thresh (apapun kelasnya)."""
+    if not boxes:
+        return []
+    sorted_b = sorted(boxes, key=lambda b: b.conf[0].item(), reverse=True)
+    keep = []
+    for cand in sorted_b:
+        c = cand.xyxyn[0].tolist()
+        if not any(_tile_iou(c, k.xyxyn[0].tolist()) > iou_thresh for k in keep):
+            keep.append(cand)
+    return keep
 
 
 # =============================================================================
@@ -124,15 +194,19 @@ def _haversine_m(lat1, lon1, lat2, lon2) -> float:
     return R * 2 * math.asin(math.sqrt(a))
 
 
-def _cari_induk_duplikat(latitude, longitude, jenis_kerusakan):
+def _cari_induk_duplikat(latitude, longitude, jenis_kerusakan, exclude_id=None):
     """
-    Cari laporan induk (parent IS NULL, belum selesai) dalam radius 30 m
+    Cari laporan induk (parent IS NULL, belum selesai) dalam radius 10 m
     dengan jenis kerusakan sama. Kembalikan LaporanJalan atau None.
+    exclude_id: PK laporan baru agar tidak mendeteksi dirinya sendiri.
     """
     kandidat = LaporanJalan.objects.filter(
         parent__isnull=True,
         jenis_kerusakan=jenis_kerusakan,
     ).exclude(status=StatusLaporan.SELESAI)
+
+    if exclude_id is not None:
+        kandidat = kandidat.exclude(pk=exclude_id)
 
     for lap in kandidat:
         if _haversine_m(latitude, longitude, lap.latitude, lap.longitude) <= _RADIUS_DUPLIKAT_M:
@@ -155,21 +229,23 @@ def _hitung_skor_prioritas(laporan, max_report_count: int, max_umur_hari: int) -
     return round(skor, 2)
 
 
-def _gambar_bounding_box(foto_path: str, boxes, model_names: dict, output_stem: str = None) -> pathlib.Path:
+def _gambar_bounding_box(foto_path, boxes, model_names: dict, output_stem: str = None, flip_180: bool = False, roi_y_offset: int = 0) -> pathlib.Path:
     """
-    Gambar bounding box di foto asli menggunakan Pillow dengan warna konsisten
-    per jenis kerusakan, lalu simpan ke media/hasil_deteksi/yolo/.
-    `boxes` adalah list box YOLO (boleh isi 1 atau lebih).
-    Kembalikan path file yang disimpan.
+    Gambar bounding box di foto menggunakan Pillow.
+    foto_path boleh berupa str/Path atau PIL.Image.
+    flip_180=True: koordinat box dikonversi dari ruang rotasi-180° ke ruang asli.
+    roi_y_offset: offset piksel Y ketika deteksi dilakukan pada ROI crop (bagian bawah foto).
     """
-    img  = Image.open(foto_path).convert('RGB')
+    img  = (foto_path if isinstance(foto_path, Image.Image) else Image.open(foto_path)).convert('RGB')
     draw = ImageDraw.Draw(img)
-    _, H = img.size
+    W, H = img.size
 
     try:
         font_label = ImageFont.truetype('arial.ttf', max(14, H // 40))
     except Exception:
         font_label = ImageFont.load_default()
+
+    label_rects = []  # area label yang sudah terpakai, untuk hindari teks menumpuk
 
     for box in boxes:
         cid  = int(box.cls[0].item())
@@ -178,6 +254,16 @@ def _gambar_bounding_box(foto_path: str, boxes, model_names: dict, output_stem: 
         warna = _WARNA_BOX.get(jenis, (239, 68, 68))
 
         x1, y1, x2, y2 = [int(v) for v in box.xyxy[0].tolist()]
+
+        # Transformasi koordinat dari ruang rotasi-180° ke ruang gambar asli
+        # (rx, ry) → (W-rx, H-ry), sehingga box: (x1,y1,x2,y2) → (W-x2, H-y2, W-x1, H-y1)
+        if flip_180:
+            x1, y1, x2, y2 = W - x2, H - y2, W - x1, H - y1
+        elif roi_y_offset:
+            # Geser koordinat Y dari ruang ROI crop ke ruang foto asli
+            y1 = min(H - 1, y1 + roi_y_offset)
+            y2 = min(H,     y2 + roi_y_offset)
+
         lw = max(2, H // 200)  # ketebalan garis proporsional
 
         # Kotak transparan (fill 30% opacity)
@@ -191,20 +277,38 @@ def _gambar_bounding_box(foto_path: str, boxes, model_names: dict, output_stem: 
         # Border kotak
         draw.rectangle([x1, y1, x2, y2], outline=warna, width=lw)
 
-        # Label background + teks
-        label = f"{_ID_NAMES.get(cid, model_names.get(cid, ''))} {conf:.0%}"
+        # Label background + teks — persen hanya sekali, dibulatkan ("Retak 25%")
+        label = f"{_ID_NAMES.get(cid, model_names.get(cid, ''))} {conf * 100:.0f}%"
         bbox_txt = draw.textbbox((x1, y1), label, font=font_label)
         txt_w = bbox_txt[2] - bbox_txt[0]
         txt_h = bbox_txt[3] - bbox_txt[1]
         pad = 4
-        ly1 = max(0, y1 - txt_h - pad * 2)
-        ly2 = y1
-        draw.rectangle([x1, ly1, x1 + txt_w + pad * 2, ly2], fill=warna)
-        draw.text((x1 + pad, ly1 + pad // 2), label, fill='white', font=font_label)
+        lbl_w = txt_w + pad * 2
+        lbl_h = txt_h + pad * 2
+
+        # Pilih posisi label yang tidak menumpuk label lain:
+        # di atas box → menempel tepi atas box → di bawah box → di bawahnya lagi
+        kandidat = [(x1, y1 - lbl_h), (x1, y1), (x1, y2), (x1, y2 + lbl_h)]
+        lx = ly = None
+        for cx, cy in kandidat:
+            cx = min(max(0, cx), max(0, W - lbl_w))
+            cy = min(max(0, cy), max(0, H - lbl_h))
+            tabrakan = any(
+                r[0] < cx + lbl_w and cx < r[2] and r[1] < cy + lbl_h and cy < r[3]
+                for r in label_rects
+            )
+            if lx is None or not tabrakan:
+                lx, ly = cx, cy
+            if not tabrakan:
+                break
+        label_rects.append((lx, ly, lx + lbl_w, ly + lbl_h))
+
+        draw.rectangle([lx, ly, lx + lbl_w, ly + lbl_h], fill=warna)
+        draw.text((lx + pad, ly + pad // 2), label, fill='white', font=font_label)
 
     save_dir = pathlib.Path(settings.MEDIA_ROOT) / 'hasil_deteksi' / 'yolo'
     save_dir.mkdir(parents=True, exist_ok=True)
-    stem = output_stem or pathlib.Path(foto_path).stem
+    stem = output_stem or (pathlib.Path(foto_path).stem if isinstance(foto_path, (str, pathlib.Path)) else 'detection')
     out_path = save_dir / f'{stem}.jpg'
     img.save(out_path, 'JPEG', quality=92)
     return out_path
@@ -216,27 +320,101 @@ def _get_cached_model():
         model_path = os.path.join(settings.BASE_DIR, 'ai_models', 'best.pt')
         _cached_model = YOLO(model_path)
         _cached_model.model.names = {k: _ID_NAMES.get(k, v) for k, v in _cached_model.model.names.items()}
+        logger.info(f'[YOLO] Model dimuat: {model_path} — kelas: {_cached_model.names}')
     return _cached_model
+
+
+
+def _run_tiled_inference(img_pil, conf_val, rows=2, cols=2):
+    """
+    Bagi gambar menjadi tile rows×cols dengan overlap 25%, jalankan inference
+    di setiap tile, petakan koordinat box kembali ke ruang foto asli, lalu
+    terapkan NMS untuk hapus deteksi ganda.
+
+    Berguna untuk foto sudut miring / kerusakan luas yang tidak tertangkap
+    pada single-shot 640px karena detail terlalu kecil relatif terhadap frame.
+    Mengembalikan list _TileBox (kompatibel dengan YOLO box interface).
+    """
+    model = _get_cached_model()
+    W, H  = img_pil.size
+    ov    = 0.25                                   # 25 % overlap antar tile
+    tw    = max(64, int(W / (cols - ov * (cols - 1))))
+    th    = max(64, int(H / (rows - ov * (rows - 1))))
+    sx    = max(1,  int(tw * (1 - ov)))
+    sy    = max(1,  int(th * (1 - ov)))
+
+    raw = []
+    for r in range(rows):
+        for c in range(cols):
+            x0 = c * sx;          y0 = r * sy
+            x1 = min(x0 + tw, W); y1 = min(y0 + th, H)
+            tile = np.array(img_pil.crop((x0, y0, x1, y1)))
+            res  = model(tile, conf=conf_val, iou=_IOU_NMS, imgsz=640, save=False, verbose=False)[0]
+            for b in res.boxes:
+                if _map_class_to_jenis(int(b.cls[0].item()), model.names) is None:
+                    continue
+                bx1, by1, bx2, by2 = b.xyxy[0].tolist()
+                # petakan ke koordinat foto asli
+                fx1 = (x0 + bx1) / W;  fy1 = (y0 + by1) / H
+                fx2 = (x0 + bx2) / W;  fy2 = (y0 + by2) / H
+                area = (fx2 - fx1) * (fy2 - fy1)
+                if area < _MIN_BOX_AREA_UPLOAD or area > _MAX_BOX_AREA_UPLOAD:
+                    continue
+                raw.append(_TileBox(
+                    cid=int(b.cls[0].item()),   conf_v=float(b.conf[0].item()),
+                    x1n=fx1, y1n=fy1, x2n=fx2, y2n=fy2,
+                    img_w=W, img_h=H,
+                ))
+                logger.info(
+                    f'[YOLO tile r{r}c{c}] '
+                    f'class={b.cls[0].item()} conf={b.conf[0].item():.3f} '
+                    f'orig=({fx1:.3f},{fy1:.3f},{fx2:.3f},{fy2:.3f})'
+                )
+    result = _nms_tile_boxes(raw)
+    logger.info(f'[YOLO tiling] raw={len(raw)} → after NMS={len(result)}')
+    return result
 
 
 # =============================================================================
 # LOGIKA MAPPING YOLO SUPER SIMPEL & ANTI GAGAL
 # =============================================================================
 
-def _map_class_to_jenis(class_id: int, model_names: dict) -> str:
+_NON_ROAD_KW = (
+    'person', 'people', 'human', 'orang', 'manusia',
+    'car', 'truck', 'bus', 'vehicle', 'kendaraan', 'motorbike', 'bicycle',
+    'tree', 'pohon', 'sky', 'langit', 'building', 'gedung', 'wall',
+    'dog', 'cat', 'animal',
+)
+
+
+def _map_class_to_jenis(class_id: int, model_names: dict) -> str | None:
     """
-    Mengubah class_id YOLO menjadi JenisKerusakan Django secara otomatis.
-    Model saat ini: {0: 'crack', 1: 'pothole'}
+    Mengubah class_id YOLO menjadi JenisKerusakan Django.
+    Mengembalikan None jika kelas bukan kerusakan jalan (orang, kendaraan, dll).
     """
     raw_name = model_names.get(class_id, '').lower().strip()
 
-    if 'crack' in raw_name or 'retak' in raw_name or 'transverse' in raw_name or 'longitudinal' in raw_name:
+    if any(kw in raw_name for kw in _NON_ROAD_KW):
+        return None
+
+    if 'crack' in raw_name or 'retak' in raw_name or 'transverse' in raw_name or 'longitudinal' in raw_name or 'alligator' in raw_name:
         return JenisKerusakan.RETAK
 
     if 'pothole' in raw_name or 'lubang' in raw_name:
         return JenisKerusakan.LUBANG
 
-    # Fallback: class 0 adalah crack
+    if 'degradasi' in raw_name or 'degrad' in raw_name or 'raveling' in raw_name:
+        return JenisKerusakan.DEGRADASI
+
+    # Fallback berbasis class_id untuk class 0 dan 1 yang umum
+    if class_id == 0:
+        return JenisKerusakan.RETAK
+    if class_id == 1:
+        return JenisKerusakan.LUBANG
+
+    # Class tidak dikenal tapi sudah lolos filter _NON_ROAD_KW → anggap kerusakan jalan
+    # (model baru dari retraining bisa punya class_id >= 2 yang belum terdaftar)
+    logger.info(f'[YOLO] class_id={class_id} name={raw_name!r} → fallback RETAK')
     return JenisKerusakan.RETAK
 
 
@@ -248,6 +426,34 @@ def _map_confidence_to_keparahan(confidence: float) -> str:
         return TingkatKeparahan.SEDANG
     else:
         return TingkatKeparahan.RINGAN
+
+
+def _reject_non_road(img_array: np.ndarray,
+                     x1n: float, y1n: float,
+                     x2n: float, y2n: float) -> bool:
+    """
+    True → tolak box ini (bukan permukaan jalan).
+    Konservatif: hanya menolak region yang CERAH + BERWARNA VIVID —
+    ciri cat kendaraan, baju, plang berwarna, dsb.
+    Aspal gelap, beton abu (termasuk terang), tanah merah Merauke tetap lolos.
+    """
+    H, W = img_array.shape[:2]
+    x1 = max(0, int(x1n * W)); y1 = max(0, int(y1n * H))
+    x2 = min(W, int(x2n * W)); y2 = min(H, int(y2n * H))
+    if x2 <= x1 + 1 or y2 <= y1 + 1:
+        return False
+
+    reg = img_array[y1:y2, x1:x2].astype(np.float32)
+    R, G, B = reg[:, :, 0], reg[:, :, 1], reg[:, :, 2]
+    mx  = np.maximum(np.maximum(R, G), B) + 1e-6
+    mn  = np.minimum(np.minimum(R, G), B)
+    sat = (mx - mn) / mx      # 0–1  (beton/aspal <0.20, cat mobil >0.30)
+    bri = (R + G + B) / 3.0  # 0–255 (aspal <120, beton 130–200, cat cerah >145)
+
+    # Tolak jika >42 % piksel cerah (bri>145) SEKALIGUS berwarna vivid (sat>0.28)
+    # Threshold ini aman untuk tanah merah Merauke (bri ≈ 100-115, di bawah 145)
+    bright_vivid = float(np.mean((bri > 145) & (sat > 0.28)))
+    return bright_vivid > 0.42
 
 
 def _is_road_like(img_array: np.ndarray, box) -> bool:
@@ -436,31 +642,91 @@ def laporan_buat(request):
         }
 
         try:
-            model_path = os.path.join(settings.BASE_DIR, 'ai_models', 'best.pt')
-            model = YOLO(model_path)
+            model = _get_cached_model()
 
-            # Override label display ke bahasa Indonesia untuk anotasi gambar hasil deteksi
-            model.model.names = {k: _ID_NAMES.get(k, v) for k, v in model.model.names.items()}
+            def _norm_area(b):
+                xn = b.xyxyn[0].tolist()
+                return (xn[2] - xn[0]) * (xn[3] - xn[1])
 
-            hasil_prediksi = model(
-                foto_abs_path,
-                conf=0.25,
-                imgsz=640,
-                save=False,
-                verbose=False,
-            )
+            def _run_inference(src, conf_val):
+                r = model(src, conf=conf_val, iou=_IOU_NMS, imgsz=640, save=False, verbose=False)[0]
+                # Log semua deteksi mentah untuk debugging
+                for b in r.boxes:
+                    cid_raw = int(b.cls[0].item())
+                    logger.info(f'[YOLO raw] class={cid_raw} name={model.names.get(cid_raw)} conf={b.conf[0].item():.3f} area={_norm_area(b):.4f}')
+                filtered = []
+                for b in r.boxes:
+                    area = _norm_area(b)
+                    if area < _MIN_BOX_AREA_UPLOAD or area > _MAX_BOX_AREA_UPLOAD:
+                        logger.info(f'[YOLO filter] area={area:.4f} REJECTED (out of range)')
+                        continue
+                    if _map_class_to_jenis(int(b.cls[0].item()), model.names) is None:
+                        logger.info(f'[YOLO filter] class={model.names.get(int(b.cls[0].item()))} REJECTED (non-road)')
+                        continue
+                    filtered.append(b)
+                return filtered
 
-            result = hasil_prediksi[0]
+            # Urutan deteksi (5 tahap, berhenti begitu ada hasil):
+            # ① ROI crop bawah 65%  (conf=_CONF_UPLOAD)   — fokus ke area jalan
+            # ② Tiling 2×2 foto penuh (conf=_CONF_UPLOAD) — kerusakan luas/sudut miring
+            # ③ Full image (conf=_CONF_UPLOAD)            — kerusakan dekat tepi atas frame
+            # ④ Rotasi 180° (conf=_CONF_UPLOAD)           — foto diambil terbalik
+            # ⑤ Fallback full image (conf=_CONF_FALLBACK) — ambang lebih rendah
+            _bbox_img     = None
+            _roi_y_offset = 0
 
-            if len(result.boxes) > 0:
-                # Filter box terlalu kecil sebelum memilih best box
-                def _norm_area(b):
-                    xn = b.xyxyn[0].tolist()
-                    return (xn[2] - xn[0]) * (xn[3] - xn[1])
+            # ① PRIMARY: ROI crop fokus ke area jalan
+            try:
+                img_full_loaded = Image.open(foto_abs_path).convert('RGB')
+                W_f, H_f       = img_full_loaded.size
+                roi_top_px     = int(H_f * _ROAD_ROI_TOP)
+                img_roi_pil    = img_full_loaded.crop((0, roi_top_px, W_f, H_f))
+                vb_roi = _run_inference(np.array(img_roi_pil), _CONF_UPLOAD)
+                if vb_roi:
+                    valid_boxes   = vb_roi
+                    _roi_y_offset = roi_top_px
+                else:
+                    valid_boxes = []
+            except Exception:
+                valid_boxes = []
 
-                valid_boxes = [b for b in result.boxes if _norm_area(b) >= _MIN_BOX_AREA_UPLOAD]
+            # ② TILING 2×2 — menangkap kerusakan luas/halus yang terlewat single-shot
+            if not valid_boxes:
+                try:
+                    vb_tile = _run_tiled_inference(img_full_loaded, conf_val=_CONF_UPLOAD)
+                    if vb_tile:
+                        valid_boxes   = vb_tile
+                        _roi_y_offset = 0  # TileBox sudah dalam koordinat foto asli
+                except Exception as e:
+                    logger.warning(f'[YOLO tiling] error: {e}')
 
-                if valid_boxes:
+            # ③ Full image — kerusakan mungkin di luar ROI (dekat atas frame)
+            if not valid_boxes:
+                valid_boxes = _run_inference(foto_abs_path, _CONF_UPLOAD)
+
+            # ④ Rotasi 180° — foto diambil terbalik
+            if not valid_boxes:
+                try:
+                    img_rot = Image.open(foto_abs_path).rotate(180)
+                    vb2 = _run_inference(np.array(img_rot), _CONF_UPLOAD)
+                    if vb2:
+                        valid_boxes = vb2
+                        _bbox_img   = img_rot
+                except Exception:
+                    pass
+
+            # ⑤ Fallback terakhir: conf paling rendah
+            if not valid_boxes:
+                try:
+                    valid_boxes = _run_inference(foto_abs_path, _CONF_FALLBACK)
+                except Exception:
+                    pass
+
+            if valid_boxes:
+                    # Pasca-proses lintas kelas: dua box ber-IoU > _IOU_MERGE dianggap
+                    # objek sama — pertahankan yang confidence-nya lebih tinggi
+                    valid_boxes = _nms_tile_boxes(valid_boxes, iou_thresh=_IOU_MERGE)
+
                     # Cari kotak dengan confidence paling tinggi dari kotak valid
                     best_box = max(valid_boxes, key=lambda b: float(b.conf[0].item()))
 
@@ -475,31 +741,35 @@ def laporan_buat(request):
                     hasil_ai['confidence']        = round(conf, 4)
 
                     # Simpan koordinat bbox ternormalisasi untuk ekspor dataset retraining
+                    # Koordinat dinormalisasi terhadap foto ASLI (bukan ROI crop)
+                    _, H_ref = Image.open(foto_abs_path).size
                     laporan.deteksi_boxes = [
                         {
                             'class_id':   int(b.cls[0].item()),
                             'x1':         round(b.xyxyn[0][0].item(), 6),
-                            'y1':         round(b.xyxyn[0][1].item(), 6),
+                            'y1':         round((b.xyxy[0][1].item() + _roi_y_offset) / H_ref, 6),
                             'x2':         round(b.xyxyn[0][2].item(), 6),
-                            'y2':         round(b.xyxyn[0][3].item(), 6),
+                            'y2':         round((b.xyxy[0][3].item() + _roi_y_offset) / H_ref, 6),
                             'confidence': round(b.conf[0].item(), 4),
                         }
                         for b in valid_boxes
                     ]
 
-                    # Gambar hanya best_box — pakai laporan.id sebagai nama file agar path tetap pendek
-                    saved_file = _gambar_bounding_box(foto_abs_path, [best_box], model.names, output_stem=str(laporan.id))
+                    # Gambar SEMUA valid_boxes di foto asli agar luas kerusakan terlihat
+                    # flip_180: transformasi koordinat rotasi; roi_y_offset: geser Y dari ROI ke foto asli
+                    saved_file = _gambar_bounding_box(
+                        foto_abs_path, valid_boxes, model.names,
+                        output_stem=str(laporan.id),
+                        flip_180=(_bbox_img is not None),
+                        roi_y_offset=_roi_y_offset,
+                    )
+
                     rel_path = saved_file.relative_to(settings.MEDIA_ROOT).as_posix()
                     laporan.foto_hasil_deteksi = rel_path
-                else:
-                    hasil_ai['pesan'] = 'AI tidak menemukan kerusakan yang jelas (objek terdeteksi terlalu kecil).'
+            else:
+                    hasil_ai['pesan'] = 'AI tidak menemukan kerusakan yang jelas.'
                     hasil_ai['jenis_kerusakan'] = None
                     hasil_ai['tingkat_keparahan'] = None
-
-            else:
-                hasil_ai['pesan'] = 'AI tidak menemukan kerusakan yang jelas (confidence terlalu rendah).'
-                hasil_ai['jenis_kerusakan'] = None
-                hasil_ai['tingkat_keparahan'] = None
 
         except Exception as e:
             logger.error(f'[laporan_buat] Error YOLO Inference: {e}', exc_info=True)
@@ -516,7 +786,7 @@ def laporan_buat(request):
         is_duplikat = False
         parent_laporan = None
         if laporan.jenis_kerusakan:
-            parent_laporan = _cari_induk_duplikat(latitude, longitude, laporan.jenis_kerusakan)
+            parent_laporan = _cari_induk_duplikat(latitude, longitude, laporan.jenis_kerusakan, exclude_id=laporan.id)
             if parent_laporan:
                 # Tandai laporan ini sebagai duplikat
                 laporan.parent = parent_laporan
@@ -731,28 +1001,101 @@ def deteksi_realtime(request):
         img_array  = np.array(img_roi)
 
         model   = _get_cached_model()
-        results = model(img_array, conf=0.35, iou=0.45, imgsz=320, verbose=False)
+        results = model(img_array, conf=_CONF_REALTIME, iou=_IOU_NMS, imgsz=320, verbose=False)
         result  = results[0]
 
+        def _parse_rt_boxes(result_obj, flip_180=False):
+            """Ekstrak bounding box dari hasil YOLO realtime, opsional balik koordinat 180°."""
+            out = []
+            for box in result_obj.boxes:
+                x1n, y1n, x2n, y2n = box.xyxyn[0].tolist()
+                box_area = (x2n - x1n) * (y2n - y1n)
+                if box_area < _MIN_BOX_AREA_RT or box_area > _MAX_BOX_AREA_RT:
+                    continue
+                # Tolak kelas non-jalan sebelum transformasi koordinat
+                cls_id = int(box.cls[0].item())
+                jenis  = _map_class_to_jenis(cls_id, model.names)
+                if jenis is None:
+                    continue
+                # Catatan: _is_road_like tidak dipakai di sini — jalan beton/aspal terang
+                # di Merauke bisa salah ditolak (false negative). Class filter sudah cukup.
+                if flip_180:
+                    x1n, x2n = 1.0 - x2n, 1.0 - x1n
+                    y1n, y2n = 1.0 - y2n, 1.0 - y1n
+                y1n_full = _ROAD_ROI_TOP + y1n * (1.0 - _ROAD_ROI_TOP)
+                y2n_full = _ROAD_ROI_TOP + y2n * (1.0 - _ROAD_ROI_TOP)
+                conf = float(box.conf[0].item())
+                out.append({
+                    'x1': round(x1n, 4), 'y1': round(y1n_full, 4),
+                    'x2': round(x2n, 4), 'y2': round(y2n_full, 4),
+                    'confidence': round(conf, 3),
+                    'jenis': jenis,
+                })
+            return out
+
+        boxes = _parse_rt_boxes(result)
+
+        # Fallback: jika tidak terdeteksi, coba gambar dirotasi 180°
+        if not boxes:
+            img_rot = img_array[::-1, ::-1]  # rotate 180° in-place (no copy overhead)
+            results_rot = model(img_rot, conf=_CONF_REALTIME, iou=_IOU_NMS, imgsz=320, verbose=False)
+            boxes = _parse_rt_boxes(results_rot[0], flip_180=True)
+
+        return JsonResponse({'sukses': True, 'boxes': boxes, 'jumlah': len(boxes)})
+
+    except json.JSONDecodeError:
+        return JsonResponse({'sukses': False, 'boxes': [], 'pesan': 'Format JSON tidak valid.'}, status=400)
+    except Exception as exc:
+        logger.exception('Deteksi realtime gagal: %s', exc)
+        return JsonResponse({'sukses': False, 'boxes': [], 'pesan': 'Deteksi gagal.'}, status=500)
+
+
+# =============================================================================
+# 10b. POST /api/deteksi-layar/ — Deteksi kerusakan jalan untuk screen share
+#      Full frame (tanpa ROI crop), resolusi lebih tinggi dari endpoint kamera.
+#      Tidak menyimpan ke database.
+# =============================================================================
+
+@csrf_exempt
+@require_http_methods(['POST'])
+def deteksi_layar(request):
+    """
+    Deteksi kerusakan jalan untuk sharescreen.
+    Beda dari deteksi_realtime: full frame (tanpa ROI crop), imgsz=640.
+    """
+    try:
+        body = json.loads(request.body)
+        image_data = body.get('image', '')
+        if not image_data:
+            return JsonResponse({'sukses': False, 'boxes': [], 'pesan': 'Tidak ada gambar.'}, status=400)
+
+        if ',' in image_data:
+            image_data = image_data.split(',', 1)[1]
+
+        img_bytes = base64.b64decode(image_data)
+        img       = Image.open(io.BytesIO(img_bytes)).convert('RGB')
+        img_array = np.array(img)
+
+        model   = _get_cached_model()
+        results = model(img_array, conf=_CONF_UPLOAD, iou=_IOU_NMS, imgsz=640, verbose=False)
+
         boxes = []
-        for box in result.boxes:
+        for box in results[0].boxes:
             x1n, y1n, x2n, y2n = box.xyxyn[0].tolist()
-
-            box_area = (x2n - x1n) * (y2n - y1n)
-            if box_area < _MIN_BOX_AREA_RT or box_area > _MAX_BOX_AREA_RT:
+            area = (x2n - x1n) * (y2n - y1n)
+            if area < _MIN_BOX_AREA_RT or area > _MAX_BOX_AREA_RT:
                 continue
-
-            # Konversi koordinat y dari ruang ROI ke ruang gambar penuh
-            y1n_full = _ROAD_ROI_TOP + y1n * (1.0 - _ROAD_ROI_TOP)
-            y2n_full = _ROAD_ROI_TOP + y2n * (1.0 - _ROAD_ROI_TOP)
-
-            conf   = float(box.conf[0].item())
             cls_id = int(box.cls[0].item())
             jenis  = _map_class_to_jenis(cls_id, model.names)
+            if jenis is None:
+                continue
+            # Sharescreen lebih rentan false positive (konten layar bervariasi) — filter warna
+            if _reject_non_road(img_array, x1n, y1n, x2n, y2n):
+                continue
             boxes.append({
-                'x1': round(x1n, 4), 'y1': round(y1n_full, 4),
-                'x2': round(x2n, 4), 'y2': round(y2n_full, 4),
-                'confidence': round(conf, 3),
+                'x1': round(x1n, 4), 'y1': round(y1n, 4),
+                'x2': round(x2n, 4), 'y2': round(y2n, 4),
+                'confidence': round(float(box.conf[0].item()), 3),
                 'jenis': jenis,
             })
 
@@ -761,7 +1104,7 @@ def deteksi_realtime(request):
     except json.JSONDecodeError:
         return JsonResponse({'sukses': False, 'boxes': [], 'pesan': 'Format JSON tidak valid.'}, status=400)
     except Exception as exc:
-        logger.exception('Deteksi realtime gagal: %s', exc)
+        logger.exception('Deteksi layar gagal: %s', exc)
         return JsonResponse({'sukses': False, 'boxes': [], 'pesan': 'Deteksi gagal.'}, status=500)
 
 
@@ -1109,3 +1452,89 @@ def admin_export_dataset(request):
     except Exception as exc:
         logger.error(f'[export_dataset] Error: {exc}', exc_info=True)
         return _json_error('Terjadi kesalahan saat membuat dataset.', status=500)
+
+
+# =============================================================================
+# BANTUAN / LAPORAN MASALAH
+# =============================================================================
+
+@csrf_exempt
+@require_http_methods(['POST'])
+def submit_bantuan(request):
+    """POST /api/bantuan/ — kirim laporan masalah dari publik, simpan ke DB."""
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, ValueError):
+        return _json_error('Format data tidak valid.')
+
+    jenis    = data.get('jenis_masalah', '').strip()
+    deskripsi = data.get('deskripsi', '').strip()
+    nama     = data.get('nama', '').strip()
+    email    = data.get('email', '').strip()
+
+    jenis_valid = [c[0] for c in JenisMasalah.choices]
+    if jenis not in jenis_valid:
+        return _json_error('Jenis masalah tidak valid.')
+    if not deskripsi:
+        return _json_error('Deskripsi masalah tidak boleh kosong.')
+    if len(deskripsi) > 2000:
+        return _json_error('Deskripsi terlalu panjang (maks. 2000 karakter).')
+
+    laporan = LaporanMasalah.objects.create(
+        nama=nama[:150] if nama else '',
+        email=email[:254] if email else '',
+        jenis_masalah=jenis,
+        deskripsi=deskripsi,
+    )
+
+    return JsonResponse({
+        'sukses': True,
+        'nomor_tiket': laporan.nomor_tiket,
+        'pesan': 'Laporan berhasil dikirim. Tim kami akan segera menanganinya.',
+    })
+
+
+@csrf_exempt
+@_require_admin
+@require_http_methods(['GET'])
+def bantuan_list(request):
+    """GET /api/bantuan/list/ — daftar laporan masalah (admin only)."""
+    qs = LaporanMasalah.objects.all()
+    hasil = []
+    for obj in qs:
+        hasil.append({
+            'id':           obj.pk,
+            'nomor_tiket':  obj.nomor_tiket,
+            'jenis_masalah': obj.jenis_masalah,
+            'deskripsi':    obj.deskripsi,
+            'nama':         obj.nama,
+            'email':        obj.email,
+            'status':       obj.status,
+            'created_at':   obj.created_at.strftime('%d %b %Y, %H:%M'),
+        })
+    return JsonResponse({'sukses': True, 'hasil': hasil})
+
+
+@csrf_exempt
+@_require_admin
+@require_http_methods(['PATCH'])
+def bantuan_update_status(request, masalah_id: int):
+    """PATCH /api/bantuan/<id>/update/ — ubah status laporan masalah (admin only)."""
+    try:
+        obj = LaporanMasalah.objects.get(pk=masalah_id)
+    except LaporanMasalah.DoesNotExist:
+        return _json_error('Laporan tidak ditemukan.', status=404)
+
+    try:
+        data   = json.loads(request.body)
+        status = data.get('status', '').strip()
+    except (json.JSONDecodeError, ValueError):
+        return _json_error('Format data tidak valid.')
+
+    valid_statuses = ['BARU', 'DITANGANI', 'SELESAI']
+    if status not in valid_statuses:
+        return _json_error('Status tidak valid.')
+
+    obj.status = status
+    obj.save(update_fields=['status'])
+    return JsonResponse({'sukses': True, 'status': obj.status})

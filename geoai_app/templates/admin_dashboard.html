@@ -183,7 +183,7 @@
         box-shadow:var(--sidebar-shadow);
         transition:transform 0.3s cubic-bezier(0.4,0,0.2,1), background 0.25s, border-color 0.25s;
     }
-    #admin-content { margin-left:256px; min-height:100vh; background:transparent; transition:background 0.25s; }
+    #admin-content { margin-left:256px; min-height:100vh; background:transparent; transition:background 0.25s; position:relative; }
 
     #sidebar-overlay {
         position:fixed; inset:0; z-index:35;
@@ -248,7 +248,7 @@
         transition:background 0.25s, border-color 0.25s;
     }
     .tbl-head-row { background:var(--tbl-head-bg); }
-    .tbl-row { border-bottom:1px solid var(--tbl-bdr); cursor:pointer; transition:background 0.15s; }
+    .tbl-row { border-bottom:1px solid var(--tbl-bdr); transition:background 0.15s; }
     .tbl-row:hover { background:var(--tbl-row-hov); }
 
     /* ── Badges ── */
@@ -291,6 +291,8 @@
         display:none; align-items:center; justify-content:center; padding:16px;
     }
     #confirm-overlay.open { display:flex; }
+    #admin-toast { position:fixed; bottom:28px; left:50%; transform:translateX(-50%) translateY(20px); opacity:0; z-index:9999; pointer-events:none; transition:all 0.3s cubic-bezier(0.34,1.56,0.64,1); white-space:nowrap; }
+    #admin-toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
     #modal-box {
         background:var(--modal-bg); border-radius:20px; width:100%; max-width:800px;
         max-height:90vh; overflow-y:auto; scrollbar-width:none;
@@ -336,8 +338,42 @@
         flex:1; font-size:13px; border:1px solid var(--input-bdr);
         border-radius:12px; padding:10px 14px;
         background:var(--input-bg); color:var(--input-c); outline:none;
-        transition:background 0.25s;
+        transition:background 0.25s; width:100%;
     }
+    /* Custom status dropdown list items */
+    .mso { background:none; border:none; width:100%; text-align:left; padding:10px 16px; font-size:13px; cursor:pointer; transition:background 0.15s; color:var(--input-c); }
+    .mso:hover { background:var(--input-bg); }
+    #modal-status-btn { border:none; }
+
+    /* ── Dropdown kustom generik (pengganti <select> native, konsisten desktop & HP) ── */
+    .cs { position:relative; display:inline-block; vertical-align:middle; }
+    .cs > select { display:none !important; }
+    .cs-block { display:block; width:100%; }
+    .cs-trigger {
+        display:inline-flex; align-items:center; justify-content:space-between; gap:8px;
+        min-width:120px; cursor:pointer; font-family:inherit; text-align:left;
+        font-size:12px; padding:6px 12px; border-radius:10px;
+        background:var(--input-bg); border:1px solid var(--input-bdr); color:var(--input-c);
+        transition:border-color 0.2s, background 0.25s;
+    }
+    .cs-block .cs-trigger { width:100%; }
+    .cs-trigger:hover, .cs.open .cs-trigger { border-color:rgba(245,158,11,0.5); }
+    .cs-caret { flex-shrink:0; opacity:0.55; transition:transform 0.2s; }
+    .cs.open .cs-caret { transform:rotate(180deg); }
+    .cs-menu {
+        position:fixed; z-index:99990; list-style:none; margin:0; padding:6px;
+        background:var(--input-bg); border:1px solid var(--input-bdr); border-radius:10px;
+        box-shadow:0 16px 40px rgba(0,0,0,0.45); max-height:280px; overflow-y:auto;
+        opacity:0; transform:translateY(-6px); pointer-events:none; visibility:hidden;
+        transition:opacity 0.15s ease, transform 0.15s ease;
+    }
+    .cs.open .cs-menu { opacity:1; transform:translateY(0); pointer-events:auto; visibility:visible; }
+    .cs-option {
+        padding:8px 11px; border-radius:6px; font-size:12.5px; color:var(--input-c);
+        cursor:pointer; white-space:nowrap; transition:background 0.12s, color 0.12s;
+    }
+    .cs-option:hover { background:rgba(245,158,11,0.14); }
+    .cs-option.active { background:rgba(245,158,11,0.2); }
 
     /* ── Theme toggle ── */
     #theme-toggle-btn {
@@ -376,10 +412,8 @@
     <!-- Logo -->
     <div class="flex items-center justify-between px-5 py-5" style="border-bottom:1px solid var(--sidebar-bdr);flex-shrink:0;">
         <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style="background:linear-gradient(135deg,#f59e0b,#d97706);box-shadow:0 4px 16px rgba(245,158,11,0.25);">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
-                </svg>
+            <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,rgba(245,158,11,.15),rgba(99,102,241,.15));border:1px solid rgba(245,158,11,.2);display:flex;align-items:center;justify-content:center;">
+                            <img src="{% static 'Icon_Geovision.svg' %}" alt="GeoVision" style="height:24px;width:auto;">
             </div>
             <div>
                 <p class="font-bold text-sm leading-tight" style="color:var(--text-h);font-family:'Sora',sans-serif;">GeoVision Admin</p>
@@ -423,6 +457,11 @@
         <a href="/admin/" class="nav-item">
             <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             Django Admin
+        </a>
+        <a href="#" class="nav-item" onclick="showSectionBantuan();return false;" id="nav-bantuan">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+            Laporan Masalah
+            <span id="bantuan-badge" class="ml-auto hidden text-xs font-bold px-1.5 py-0.5 rounded-full" style="background:#ef4444;color:#fff;min-width:18px;text-align:center;"></span>
         </a>
     </nav>
 
@@ -504,6 +543,52 @@
                         Unduh ZIP
                     </a>
                 </div>
+            </div>
+        </div>
+
+        <!-- Panel Performa Model AI -->
+        <div class="chart-card">
+            <div class="flex items-center gap-2 mb-4">
+                <svg class="w-4 h-4 flex-shrink-0" style="color:#1e3a5f;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                </svg>
+                <h3 class="font-semibold text-sm" style="color:var(--text-h);">Performa Model AI</h3>
+                <span class="text-xs px-2 py-0.5 rounded-full ml-auto" style="background:rgba(34,197,94,0.1);color:#166534;border:1px solid rgba(34,197,94,0.2);">Aktif</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-4">
+                <div class="rounded-xl p-3 text-center" style="background:rgba(30,58,95,0.06);border:1px solid rgba(30,58,95,0.1);">
+                    <div class="text-xl font-bold font-display" style="color:#1e3a5f;">73.42<span class="text-sm font-semibold">%</span></div>
+                    <div class="text-xs mt-1" style="color:var(--text-s);">mAP@50</div>
+                </div>
+                <div class="rounded-xl p-3 text-center" style="background:rgba(30,58,95,0.06);border:1px solid rgba(30,58,95,0.1);">
+                    <div class="text-xl font-bold font-display" style="color:#1e3a5f;">48.86<span class="text-sm font-semibold">%</span></div>
+                    <div class="text-xs mt-1" style="color:var(--text-s);">mAP@50-95</div>
+                </div>
+                <div class="rounded-xl p-3 text-center" style="background:rgba(30,58,95,0.06);border:1px solid rgba(30,58,95,0.1);">
+                    <div class="text-xl font-bold font-display" style="color:#1e3a5f;">78.46<span class="text-sm font-semibold">%</span></div>
+                    <div class="text-xs mt-1" style="color:var(--text-s);">Precision</div>
+                </div>
+                <div class="rounded-xl p-3 text-center" style="background:rgba(30,58,95,0.06);border:1px solid rgba(30,58,95,0.1);">
+                    <div class="text-xl font-bold font-display" style="color:#1e3a5f;">66.35<span class="text-sm font-semibold">%</span></div>
+                    <div class="text-xs mt-1" style="color:var(--text-s);">Recall</div>
+                </div>
+                <div class="rounded-xl p-3 text-center" style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.18);">
+                    <div class="text-xl font-bold font-display" style="color:#d97706;">71.90<span class="text-sm font-semibold">%</span></div>
+                    <div class="text-xs mt-1" style="color:var(--text-s);">F1-Score</div>
+                </div>
+            </div>
+            <div class="flex flex-wrap gap-3">
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs" style="background:rgba(239,68,68,0.07);border:1px solid rgba(239,68,68,0.15);">
+                    <span class="w-2 h-2 rounded-full flex-shrink-0" style="background:#ef4444;"></span>
+                    <span style="color:var(--text-s);">AP50 Retak (crack)</span>
+                    <span class="font-bold ml-1" style="color:#ef4444;">69.47%</span>
+                </div>
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs" style="background:rgba(245,158,11,0.07);border:1px solid rgba(245,158,11,0.15);">
+                    <span class="w-2 h-2 rounded-full flex-shrink-0" style="background:#f59e0b;"></span>
+                    <span style="color:var(--text-s);">AP50 Lubang (pothole)</span>
+                    <span class="font-bold ml-1" style="color:#d97706;">77.38%</span>
+                </div>
+                <div class="ml-auto text-xs self-center" style="color:var(--text-s);">Dataset: 12 datasets (7 Juli) · 2.948 val · YOLOv8n</div>
             </div>
         </div>
 
@@ -643,17 +728,23 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <p class="text-[10px] font-bold uppercase tracking-widest mb-2" style="color:var(--modal-label);">Foto Asli</p>
-                    <div class="rounded-xl overflow-hidden" style="height:180px;background:var(--modal-img-bg);">
+                    <div class="rounded-xl overflow-hidden relative" style="height:180px;background:var(--modal-img-bg);cursor:zoom-in;" onclick="bukaLightbox(document.getElementById('modal-foto-asli').src)">
                         <img id="modal-foto-asli" class="w-full h-full object-cover" alt="Foto asli">
+                        <button onclick="bukaLightbox(document.getElementById('modal-foto-asli').src);event.stopPropagation();" title="Perbesar" style="position:absolute;top:7px;right:7px;width:30px;height:30px;border-radius:8px;background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.15);cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);" onmouseover="this.style.background='rgba(0,0,0,0.72)'" onmouseout="this.style.background='rgba(0,0,0,0.45)'">
+                            <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+                        </button>
                     </div>
                 </div>
                 <div>
                     <p class="text-[10px] font-bold uppercase tracking-widest mb-2" style="color:var(--modal-label);">Hasil Deteksi AI</p>
-                    <div class="rounded-xl overflow-hidden relative" style="height:180px;background:var(--modal-img-bg);">
+                    <div class="rounded-xl overflow-hidden relative" style="height:180px;background:var(--modal-img-bg);cursor:zoom-in;" onclick="bukaLightbox(document.getElementById('modal-foto-hasil').src)">
                         <img id="modal-foto-hasil" class="w-full h-full object-cover" alt="Hasil AI">
-                        <div id="modal-no-hasil" class="absolute inset-0 flex items-center justify-center">
+                        <div id="modal-no-hasil" class="absolute inset-0 flex items-center justify-center" style="cursor:default;" onclick="event.stopPropagation()">
                             <p class="text-xs" style="color:var(--text-s);">Belum dideteksi</p>
                         </div>
+                        <button onclick="bukaLightbox(document.getElementById('modal-foto-hasil').src);event.stopPropagation();" title="Perbesar" id="btn-zoom-hasil" style="position:absolute;top:7px;right:7px;width:30px;height:30px;border-radius:8px;background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.15);cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);" onmouseover="this.style.background='rgba(0,0,0,0.72)'" onmouseout="this.style.background='rgba(0,0,0,0.45)'">
+                            <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -694,11 +785,19 @@
             <div class="rounded-xl p-4" style="background:var(--modal-inner);border:1px solid var(--modal-inner-bdr);">
                 <p class="text-[10px] font-bold uppercase tracking-widest mb-3" style="color:var(--modal-label);">Update Status</p>
                 <div class="flex gap-2">
-                    <select id="modal-status-select" class="modal-select">
-                        <option value="MENUNGGU">Menunggu</option>
-                        <option value="DIVERIFIKASI">Diverifikasi</option>
-                        <option value="SELESAI">Selesai</option>
-                    </select>
+                    <!-- Custom dropdown — menggantikan <select> agar tidak muncul di luar modal -->
+                    <div id="modal-status-dropdown" style="flex:1;position:relative;">
+                        <button id="modal-status-btn" type="button" class="modal-select w-full flex items-center justify-between gap-2" style="cursor:pointer;text-align:left;">
+                            <span id="modal-status-label">Menunggu</span>
+                            <svg id="modal-status-chevron" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" style="flex-shrink:0;transition:transform 0.2s;"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                        <div id="modal-status-list" class="hidden" style="position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--modal-bg);border:1px solid var(--modal-inner-bdr);border-radius:12px;overflow:hidden;z-index:80;box-shadow:0 8px 28px rgba(0,0,0,0.18);">
+                            <button type="button" data-value="MENUNGGU"    class="mso w-full text-left px-4 py-2.5 text-sm transition-colors" style="color:var(--input-c);">Menunggu</button>
+                            <button type="button" data-value="DIVERIFIKASI" class="mso w-full text-left px-4 py-2.5 text-sm transition-colors" style="color:var(--input-c);">Diverifikasi</button>
+                            <button type="button" data-value="SELESAI"     class="mso w-full text-left px-4 py-2.5 text-sm transition-colors" style="color:var(--input-c);">Selesai</button>
+                        </div>
+                        <input type="hidden" id="modal-status-select" value="MENUNGGU">
+                    </div>
                     <button id="btn-simpan-status" class="px-4 py-2.5 rounded-xl font-semibold text-sm flex items-center gap-2 transition-all hover:-translate-y-0.5" style="background:#1e3a5f;color:white;flex-shrink:0;">
                         <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                         Simpan
@@ -754,23 +853,103 @@
     </div>
 </div>
 
+<!-- ═══ SECTION: LAPORAN MASALAH ═══ -->
+<div id="section-bantuan" style="display:none;position:absolute;inset:0;z-index:50;background:var(--page-bg);overflow-y:auto;padding:24px;">
+    <div class="flex items-center justify-between mb-5">
+        <div>
+            <h2 class="font-bold text-lg" style="font-family:'Sora',sans-serif;color:var(--text-h);">Laporan Masalah</h2>
+            <p class="text-xs mt-0.5" style="color:var(--text-s);">Pesan bantuan dari pengguna — klik baris untuk ubah status</p>
+        </div>
+        <button onclick="hideSectionBantuan()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium transition-all" style="background:var(--btn-reset-bg);color:var(--btn-reset-c);border:1px solid var(--btn-reset-bdr);">
+            <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+            Kembali ke Dashboard
+        </button>
+    </div>
+
+    <!-- Filter status -->
+    <div class="flex gap-2 mb-4 flex-wrap">
+        <button onclick="filterBantuan('SEMUA')" id="fbtn-SEMUA" class="bantuan-fbtn px-3 py-1.5 rounded-xl text-xs font-semibold transition-all" style="background:#1e3a5f;color:#fff;">Semua</button>
+        <button onclick="filterBantuan('BARU')" id="fbtn-BARU" class="bantuan-fbtn px-3 py-1.5 rounded-xl text-xs font-semibold transition-all" style="background:var(--btn-reset-bg);color:var(--btn-reset-c);border:1px solid var(--btn-reset-bdr);">Baru</button>
+        <button onclick="filterBantuan('DITANGANI')" id="fbtn-DITANGANI" class="bantuan-fbtn px-3 py-1.5 rounded-xl text-xs font-semibold transition-all" style="background:var(--btn-reset-bg);color:var(--btn-reset-c);border:1px solid var(--btn-reset-bdr);">Ditangani</button>
+        <button onclick="filterBantuan('SELESAI')" id="fbtn-SELESAI" class="bantuan-fbtn px-3 py-1.5 rounded-xl text-xs font-semibold transition-all" style="background:var(--btn-reset-bg);color:var(--btn-reset-c);border:1px solid var(--btn-reset-bdr);">Selesai</button>
+    </div>
+
+    <!-- Tabel -->
+    <div class="chart-card" style="padding:0;overflow:hidden;">
+        <table style="width:100%;border-collapse:collapse;">
+            <thead>
+                <tr style="background:var(--tbl-head-bg);">
+                    <th style="padding:10px 14px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--tbl-head-c);text-transform:uppercase;">Tiket</th>
+                    <th style="padding:10px 14px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--tbl-head-c);text-transform:uppercase;">Jenis</th>
+                    <th style="padding:10px 14px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--tbl-head-c);text-transform:uppercase;">Deskripsi</th>
+                    <th style="padding:10px 14px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--tbl-head-c);text-transform:uppercase;">Pengirim</th>
+                    <th style="padding:10px 14px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--tbl-head-c);text-transform:uppercase;">Waktu</th>
+                    <th style="padding:10px 14px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--tbl-head-c);text-transform:uppercase;">Status</th>
+                </tr>
+            </thead>
+            <tbody id="bantuan-tbody">
+                <tr><td colspan="6" style="padding:32px;text-align:center;color:var(--text-s);font-size:13px;">Memuat data...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Detail / ubah status -->
+    <div id="bantuan-detail-panel" style="display:none;margin-top:16px;" class="chart-card">
+        <div class="flex items-start justify-between mb-3">
+            <p class="font-semibold text-sm" style="color:var(--text-h);">Detail Laporan: <span id="bd-tiket" class="font-mono" style="color:#1e3a5f;"></span></p>
+            <button onclick="document.getElementById('bantuan-detail-panel').style.display='none'" style="background:none;border:none;cursor:pointer;color:var(--text-s);">
+                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+            <div><p class="text-xs font-semibold mb-1" style="color:var(--text-s);">Jenis Masalah</p><p class="text-sm" style="color:var(--text-h);" id="bd-jenis"></p></div>
+            <div><p class="text-xs font-semibold mb-1" style="color:var(--text-s);">Pengirim</p><p class="text-sm" style="color:var(--text-h);" id="bd-pengirim"></p></div>
+            <div class="sm:col-span-2"><p class="text-xs font-semibold mb-1" style="color:var(--text-s);">Deskripsi</p><p class="text-sm leading-relaxed" style="color:var(--text-h);" id="bd-deskripsi"></p></div>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap">
+            <label class="text-xs font-semibold" style="color:var(--text-s);">Ubah Status:</label>
+            <select id="bd-status-sel" style="padding:6px 10px;border:1.5px solid var(--input-bdr);border-radius:8px;font-size:12px;background:var(--input-bg);color:var(--input-c);">
+                <option value="BARU">Baru</option>
+                <option value="DITANGANI">Sedang Ditangani</option>
+                <option value="SELESAI">Selesai</option>
+            </select>
+            <button onclick="updateStatusBantuan()" class="px-3 py-1.5 rounded-xl text-xs font-semibold" style="background:#1e3a5f;color:#fff;">Simpan</button>
+            <span id="bd-save-msg" class="hidden text-xs font-medium" style="color:#16a34a;">✓ Tersimpan</span>
+        </div>
+    </div>
+</div>
+
 <!-- ═══ MINI CONFIRM MODAL ═══ -->
 <div id="confirm-overlay">
-    <div style="background:var(--modal-bg);border:1px solid var(--modal-bdr);border-radius:1rem;width:100%;max-width:360px;padding:1.5rem;">
-        <p class="text-sm font-semibold mb-1" style="color:var(--modal-title);">Konfirmasi Perubahan Status</p>
-        <p id="confirm-msg" class="text-sm mt-2 mb-5" style="color:var(--modal-label);"></p>
-        <div class="flex justify-end gap-3">
+    <div style="background:var(--modal-bg);border:1px solid var(--modal-bdr);border-radius:1rem;width:100%;max-width:380px;padding:1.5rem;">
+        <div class="flex items-start gap-3 mb-3">
+            <div id="confirm-icon-wrap" class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0">
+                <svg id="confirm-icon" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"></svg>
+            </div>
+            <div>
+                <p id="confirm-title" class="text-sm font-bold" style="color:var(--modal-title);"></p>
+                <p id="confirm-msg" class="text-xs mt-1" style="color:var(--modal-label);line-height:1.5;"></p>
+            </div>
+        </div>
+        <div class="flex justify-end gap-2 mt-4">
             <button onclick="closeConfirm(false)"
-                class="px-4 py-1.5 text-sm rounded-lg border font-medium"
+                class="px-4 py-2 text-sm rounded-xl border font-semibold transition-colors hover:bg-slate-50"
                 style="border-color:var(--modal-inner-bdr);color:var(--modal-label);">
                 Batal
             </button>
-            <button onclick="closeConfirm(true)"
-                class="px-4 py-1.5 text-sm rounded-lg font-medium text-white"
-                style="background:#4f46e5;">
+            <button id="confirm-ok-btn" onclick="closeConfirm(true)"
+                class="px-4 py-2 text-sm rounded-xl font-semibold text-white transition-all hover:opacity-90">
                 Konfirmasi
             </button>
         </div>
+    </div>
+</div>
+
+<!-- Toast notifikasi admin -->
+<div id="admin-toast">
+    <div id="admin-toast-inner" class="flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-sm font-semibold shadow-xl">
+        <svg id="admin-toast-icon" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"></svg>
+        <span id="admin-toast-msg"></span>
     </div>
 </div>
 
@@ -815,7 +994,7 @@ document.getElementById('theme-toggle-btn').addEventListener('click', () => {
         try {
             const tileUrl = currentAdminTheme === 'dark'
                 ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-                : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+                : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
             modalMap.eachLayer(l => { if (l._url) modalMap.removeLayer(l); });
             L.tileLayer(tileUrl, { maxZoom:19 }).addTo(modalMap);
         } catch(e) {}
@@ -838,12 +1017,45 @@ const adminNama     = '{{ request.user.get_full_name|default:request.user.userna
     const el = document.getElementById(id); if (el) el.textContent = adminNama.charAt(0).toUpperCase();
 });
 
-document.getElementById('topbar-date').textContent = new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+/* ── Jam realtime WIT (Papua Selatan, UTC+9 / Asia/Jayapura) ── */
+function tickAdminClock(){
+    const el = document.getElementById('topbar-date');
+    if (!el) return;
+    const now = new Date();
+    const tgl = now.toLocaleDateString('id-ID', { weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone:'Asia/Jayapura' });
+    const jam = now.toLocaleTimeString('id-ID', { hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false, timeZone:'Asia/Jayapura' });
+    el.textContent = `${tgl} · ${jam} WIT`;
+}
+tickAdminClock();
+setInterval(tickAdminClock, 1000);
 
 document.getElementById('btn-logout').addEventListener('click', async () => {
     try { await fetch('/api/admin/logout/',{method:'POST'}); } catch(e){}
     window.location.href = '{% url "admin_login" %}';
 });
+
+/* ── Session expiry guard ──
+   Kalau fetch ke endpoint admin mengembalikan halaman login (session habis),
+   Django redirect ke /admin-panel/?next=... — tangkap ini dan redirect manual. */
+(function() {
+    const _origFetch = window.fetch;
+    window.fetch = async function(url, opts) {
+        const res = await _origFetch(url, opts);
+        /* Jika URL yang diminta adalah API admin dan respons adalah halaman HTML
+           (bukan JSON) → kemungkinan Django redirect ke login karena sesi habis */
+        if (typeof url === 'string' && url.includes('/api/') && res.status === 403) {
+            window.location.href = '{% url "admin_login" %}?next={{ request.path }}';
+            return res;
+        }
+        /* Deteksi redirect ke login page (Django mengembalikan HTML login) */
+        const contentType = res.headers.get('content-type') || '';
+        if (typeof url === 'string' && url.includes('/api/admin/') && contentType.includes('text/html')) {
+            window.location.href = '{% url "admin_login" %}?next={{ request.path }}';
+            return res;
+        }
+        return res;
+    };
+})();
 
 // ── Mobile Sidebar ──
 const sidebar = document.getElementById('admin-sidebar');
@@ -1119,9 +1331,7 @@ function renderTable() {
             }
         });
     });
-    tbody.querySelectorAll('.tbl-row').forEach(row => {
-        row.addEventListener('click', ()=>bukaModal(parseInt(row.dataset.id)));
-    });
+    tbody.querySelectorAll('.status-select').forEach(csEnhance);
     renderPagination();
 }
 
@@ -1170,8 +1380,14 @@ function bukaModal(id) {
     const fotoHasil=document.getElementById('modal-foto-hasil');
     const noHasil=document.getElementById('modal-no-hasil');
     fotoAsli.src=lap.foto_url||'';
-    if (lap.foto_hasil_url) { fotoHasil.src=lap.foto_hasil_url; fotoHasil.classList.remove('hidden'); noHasil.classList.add('hidden'); }
-    else { fotoHasil.classList.add('hidden'); noHasil.classList.remove('hidden'); }
+    const btnZoomHasil = document.getElementById('btn-zoom-hasil');
+    if (lap.foto_hasil_url) {
+        fotoHasil.src=lap.foto_hasil_url; fotoHasil.classList.remove('hidden'); noHasil.classList.add('hidden');
+        if (btnZoomHasil) btnZoomHasil.style.display='flex';
+    } else {
+        fotoHasil.classList.add('hidden'); noHasil.classList.remove('hidden');
+        if (btnZoomHasil) btnZoomHasil.style.display='none';
+    }
 
     const bj=document.getElementById('modal-badge-jenis');
     bj.textContent=LABEL_JENIS[lap.jenis_kerusakan]||'—';
@@ -1189,7 +1405,7 @@ function bukaModal(id) {
     document.getElementById('modal-tanggal').textContent   = new Date(lap.created_at).toLocaleString('id-ID');
     document.getElementById('modal-alamat').textContent    = lap.alamat||'—';
     document.getElementById('modal-koordinat').textContent = `${parseFloat(lap.latitude).toFixed(6)}, ${parseFloat(lap.longitude).toFixed(6)}`;
-    document.getElementById('modal-status-select').value   = lap.status;
+    syncStatusDropdown(lap.status);
     document.getElementById('status-save-msg').classList.add('hidden');
     document.getElementById('status-save-err').classList.add('hidden');
     isiFormValidasi(lap);
@@ -1198,8 +1414,8 @@ function bukaModal(id) {
     document.body.style.overflow='hidden';
 
     const isDark = currentAdminTheme === 'dark';
-    const tileUrl = isDark ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-    const tileAttr = isDark ? '© CartoDB' : '© OSM';
+    const tileUrl = isDark ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+    const tileAttr = '© OSM © CARTO';
 
     setTimeout(() => {
         const lat=parseFloat(lap.latitude), lng=parseFloat(lap.longitude);
@@ -1223,16 +1439,53 @@ function tutupModal() {
 }
 
 let _confirmResolve = null;
-function showConfirm(msg) {
+
+function showConfirm(msg, { title='Konfirmasi', okText='Konfirmasi', okColor='#4f46e5', danger=false } = {}) {
     return new Promise(resolve => {
         _confirmResolve = resolve;
+        document.getElementById('confirm-title').textContent = title;
         document.getElementById('confirm-msg').innerHTML = msg;
+        const okBtn = document.getElementById('confirm-ok-btn');
+        okBtn.textContent = okText;
+        okBtn.style.background = okColor;
+        // Icon
+        const iconWrap = document.getElementById('confirm-icon-wrap');
+        const icon     = document.getElementById('confirm-icon');
+        if (danger) {
+            iconWrap.style.background = 'rgba(239,68,68,0.1)';
+            icon.style.color = '#dc2626';
+            icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>';
+        } else {
+            iconWrap.style.background = 'rgba(79,70,229,0.1)';
+            icon.style.color = '#4f46e5';
+            icon.innerHTML = '<circle cx="12" cy="12" r="10"/><path stroke-linecap="round" d="M12 8v4m0 4h.01"/>';
+        }
         document.getElementById('confirm-overlay').classList.add('open');
     });
 }
+
 function closeConfirm(result) {
     document.getElementById('confirm-overlay').classList.remove('open');
     if (_confirmResolve) { _confirmResolve(result); _confirmResolve = null; }
+}
+
+let _toastTimer = null;
+function showAdminToast(msg, type = 'success') {
+    const toast     = document.getElementById('admin-toast');
+    const inner     = document.getElementById('admin-toast-inner');
+    const iconEl    = document.getElementById('admin-toast-icon');
+    const msgEl     = document.getElementById('admin-toast-msg');
+    msgEl.textContent = msg;
+    if (type === 'success') {
+        inner.style.cssText = 'background:#f0fdf4;border:1px solid #bbf7d0;color:#15803d;display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.12);';
+        iconEl.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>';
+    } else {
+        inner.style.cssText = 'background:#fef2f2;border:1px solid #fecaca;color:#dc2626;display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.12);';
+        iconEl.innerHTML = '<circle cx="12" cy="12" r="10"/><path stroke-linecap="round" d="M12 8v4m0 4h.01"/>';
+    }
+    toast.classList.add('show');
+    if (_toastTimer) clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(() => toast.classList.remove('show'), 3000);
 }
 document.getElementById('modal-close').addEventListener('click',tutupModal);
 document.getElementById('modal-overlay').addEventListener('click',e=>{if(e.target===document.getElementById('modal-overlay'))tutupModal();});
@@ -1268,17 +1521,22 @@ async function updateStatus(id,newStatus) {
 
 // ── Hapus Laporan ──
 document.getElementById('btn-hapus-laporan').addEventListener('click', async () => {
-    if (!confirm('Apakah Anda yakin ingin menghapus laporan ini secara permanen? Data tidak dapat dikembalikan.')) return;
-    const btn=document.getElementById('btn-hapus-laporan');
-    const orig=btn.innerHTML;
-    btn.disabled=true; btn.innerHTML='Menghapus…';
+    const ok = await showConfirm(
+        'Data laporan, foto, dan hasil deteksi AI akan dihapus secara permanen dan <strong>tidak dapat dipulihkan</strong>.',
+        { title: 'Hapus Laporan #' + modalLaporanId + '?', okText: 'Ya, Hapus', okColor: '#dc2626', danger: true }
+    );
+    if (!ok) return;
+    const btn  = document.getElementById('btn-hapus-laporan');
+    const orig = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" style="animation:spin 0.8s linear infinite"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg> Menghapus…';
     try {
-        const res=await fetch(`/api/laporan/${modalLaporanId}/hapus/`,{method:'DELETE',headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')}});
-        const data=await res.json();
-        if (res.ok&&data.sukses) { alert('Laporan berhasil dihapus!'); tutupModal(); fetchData(); }
-        else { alert(data.pesan||'Gagal menghapus laporan.'); }
-    } catch(e) { alert('Terjadi kesalahan saat menghubungi server.'); }
-    finally { btn.disabled=false; btn.innerHTML=orig; }
+        const res  = await fetch(`/api/laporan/${modalLaporanId}/hapus/`, { method:'DELETE', headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')} });
+        const data = await res.json();
+        if (res.ok && data.sukses) { tutupModal(); fetchData(); showAdminToast('Laporan #' + modalLaporanId + ' berhasil dihapus.'); }
+        else { showAdminToast(data.pesan || 'Gagal menghapus laporan.', 'error'); }
+    } catch(e) { showAdminToast('Terjadi kesalahan saat menghubungi server.', 'error'); }
+    finally { btn.disabled = false; btn.innerHTML = orig; }
 });
 
 // ── Validasi AI ──
@@ -1322,7 +1580,7 @@ document.querySelectorAll('.radio-validasi').forEach(r => {
 
 document.getElementById('btn-simpan-validasi').addEventListener('click', async () => {
     const selected = document.querySelector('.radio-validasi:checked');
-    if (!selected) { alert('Pilih hasil validasi terlebih dahulu.'); return; }
+    if (!selected) { showAdminToast('Pilih hasil validasi terlebih dahulu.', 'error'); return; }
     const validasi_ai = selected.value;
     const body = { validasi_ai };
     if (validasi_ai === 'KOREKSI') {
@@ -1434,14 +1692,250 @@ async function fetchValidasiStatEkspor() {
     } catch (e) { /* silent */ }
 }
 
+/* ── Bantuan section ── */
+let _bantuanData = [], _bantuanFilter = 'SEMUA', _bantuanActive = null;
+
+const JENIS_LABEL = {
+    LAPORAN_TIDAK_MUNCUL: 'Laporan tidak muncul di peta',
+    ERROR_BUG:            'Error / bug pada website',
+    DATA_TIDAK_AKURAT:    'Data tidak akurat',
+    LAINNYA:              'Lainnya',
+};
+
+async function showSectionBantuan() {
+    // Tutup drawer sidebar mobile agar section tidak tertutup drawer/overlay (fix halaman "putih polos" di HP)
+    document.getElementById('admin-sidebar').classList.remove('open');
+    document.getElementById('sidebar-overlay').classList.remove('open');
+    document.body.style.overflow = '';
+    // Paksa scroll ke atas: section ini position:absolute di puncak konten.
+    // Kalau halaman sedang ter-scroll, viewport menampilkan area kosong (blank putih) → penyebab "kadang blank".
+    window.scrollTo(0, 0);
+    const _content = document.getElementById('admin-content');
+    if (_content) _content.scrollTo(0, 0);
+    const _sec = document.getElementById('section-bantuan');
+    _sec.style.display = '';
+    _sec.scrollTop = 0;
+    document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+    document.getElementById('nav-bantuan').classList.add('active');
+    await fetchBantuanData();
+}
+function hideSectionBantuan() {
+    document.getElementById('section-bantuan').style.display = 'none';
+    document.getElementById('bantuan-detail-panel').style.display = 'none';
+    document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+    document.querySelector('.nav-item[href="#"]:not(#nav-bantuan)').classList.add('active');
+}
+async function fetchBantuanData() {
+    try {
+        const res  = await fetch('/api/bantuan/list/');
+        const data = await res.json();
+        _bantuanData = data.hasil || [];
+        renderBantuanTable();
+        updateBantuanBadge();
+    } catch { document.getElementById('bantuan-tbody').innerHTML = '<tr><td colspan="6" style="padding:24px;text-align:center;color:#ef4444;font-size:13px;">Gagal memuat data.</td></tr>'; }
+}
+function updateBantuanBadge() {
+    const baru  = _bantuanData.filter(d => d.status === 'BARU').length;
+    const badge = document.getElementById('bantuan-badge');
+    if (baru > 0) { badge.textContent = baru; badge.classList.remove('hidden'); }
+    else badge.classList.add('hidden');
+}
+function filterBantuan(f) {
+    _bantuanFilter = f;
+    document.querySelectorAll('.bantuan-fbtn').forEach(b => {
+        const active = b.id === `fbtn-${f}`;
+        b.style.background = active ? '#1e3a5f' : 'var(--btn-reset-bg)';
+        b.style.color      = active ? '#fff' : 'var(--btn-reset-c)';
+        b.style.border     = active ? 'none' : '1px solid var(--btn-reset-bdr)';
+    });
+    renderBantuanTable();
+}
+function renderBantuanTable() {
+    const rows = _bantuanFilter === 'SEMUA' ? _bantuanData : _bantuanData.filter(d => d.status === _bantuanFilter);
+    const STATUS_STYLE = { BARU:{ bg:'rgba(239,68,68,.1)', c:'#ef4444' }, DITANGANI:{ bg:'rgba(245,158,11,.1)', c:'#d97706' }, SELESAI:{ bg:'rgba(34,197,94,.1)', c:'#16a34a' } };
+    if (!rows.length) { document.getElementById('bantuan-tbody').innerHTML = '<tr><td colspan="6" style="padding:32px;text-align:center;color:var(--text-s);font-size:13px;">Tidak ada data.</td></tr>'; return; }
+    document.getElementById('bantuan-tbody').innerHTML = rows.map(d => {
+        const st = STATUS_STYLE[d.status] || { bg:'#f1f5f9', c:'#64748b' };
+        const pengirim = d.nama || d.email || '<span style="color:var(--text-s);">Anonim</span>';
+        const desk = d.deskripsi.length > 60 ? d.deskripsi.slice(0,60)+'…' : d.deskripsi;
+        return `<tr style="border-top:1px solid var(--tbl-bdr);cursor:pointer;" onclick="openBantuanDetail(${d.id})" onmouseover="this.style.background='var(--tbl-row-hov)'" onmouseout="this.style.background=''">
+            <td style="padding:10px 14px;font-size:12px;font-weight:700;font-family:monospace;color:#1e3a5f;">${d.nomor_tiket}</td>
+            <td style="padding:10px 14px;font-size:12px;color:var(--tbl-td-c);">${JENIS_LABEL[d.jenis_masalah] || d.jenis_masalah}</td>
+            <td style="padding:10px 14px;font-size:12px;color:var(--tbl-td-s);max-width:220px;">${desk}</td>
+            <td style="padding:10px 14px;font-size:12px;color:var(--tbl-td-c);">${pengirim}</td>
+            <td style="padding:10px 14px;font-size:11px;color:var(--tbl-td-s);white-space:nowrap;">${d.created_at}</td>
+            <td style="padding:10px 14px;"><span style="padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;background:${st.bg};color:${st.c};">${d.status}</span></td>
+        </tr>`;
+    }).join('');
+}
+function openBantuanDetail(id) {
+    _bantuanActive = _bantuanData.find(d => d.id === id);
+    if (!_bantuanActive) return;
+    const d = _bantuanActive;
+    document.getElementById('bd-tiket').textContent   = d.nomor_tiket;
+    document.getElementById('bd-jenis').textContent   = JENIS_LABEL[d.jenis_masalah] || d.jenis_masalah;
+    document.getElementById('bd-pengirim').textContent = (d.nama && d.email) ? `${d.nama} (${d.email})` : d.nama || d.email || 'Anonim';
+    document.getElementById('bd-deskripsi').textContent = d.deskripsi;
+    document.getElementById('bd-status-sel').value     = d.status;
+    document.getElementById('bd-save-msg').classList.add('hidden');
+    document.getElementById('bantuan-detail-panel').style.display = '';
+    document.getElementById('bantuan-detail-panel').scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+async function updateStatusBantuan() {
+    if (!_bantuanActive) return;
+    const status = document.getElementById('bd-status-sel').value;
+    try {
+        const res = await fetch(`/api/bantuan/${_bantuanActive.id}/update/`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({status}) });
+        if (!res.ok) throw new Error();
+        _bantuanActive.status = status;
+        const idx = _bantuanData.findIndex(d => d.id === _bantuanActive.id);
+        if (idx !== -1) _bantuanData[idx].status = status;
+        renderBantuanTable();
+        updateBantuanBadge();
+        document.getElementById('bd-save-msg').classList.remove('hidden');
+        setTimeout(() => document.getElementById('bd-save-msg').classList.add('hidden'), 2500);
+    } catch { showAdminToast('Gagal menyimpan status.', 'error'); }
+}
+
+// ── Custom status dropdown ──────────────────────────────────
+const _STATUS_LABELS = { MENUNGGU:'Menunggu', DIVERIFIKASI:'Diverifikasi', SELESAI:'Selesai' };
+const _sdBtn      = document.getElementById('modal-status-btn');
+const _sdList     = document.getElementById('modal-status-list');
+const _sdChevron  = document.getElementById('modal-status-chevron');
+
+function syncStatusDropdown(val) {
+    document.getElementById('modal-status-select').value = val;
+    document.getElementById('modal-status-label').textContent = _STATUS_LABELS[val] || val;
+}
+
+_sdBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = !_sdList.classList.contains('hidden');
+    _sdList.classList.toggle('hidden', open);
+    _sdChevron.style.transform = open ? '' : 'rotate(180deg)';
+});
+
+document.querySelectorAll('.mso').forEach(opt => {
+    opt.addEventListener('click', () => {
+        syncStatusDropdown(opt.dataset.value);
+        _sdList.classList.add('hidden');
+        _sdChevron.style.transform = '';
+    });
+});
+
+document.addEventListener('click', e => {
+    if (!e.target.closest('#modal-status-dropdown')) {
+        _sdList.classList.add('hidden');
+        _sdChevron.style.transform = '';
+    }
+});
+// ────────────────────────────────────────────────────────────
+
+/* ── Enhancer: ubah <select> jadi dropdown kustom (konsisten desktop & HP, tanpa picker OS) ── */
+function csCloseAll(){ document.querySelectorAll('.cs.open').forEach(w => w._csClose && w._csClose()); }
+document.addEventListener('click', csCloseAll);
+window.addEventListener('scroll', csCloseAll, { passive:true, capture:true });
+window.addEventListener('resize', csCloseAll, { passive:true });
+
+function csEnhance(select){
+    if (!select || select.dataset.csDone) return;
+    select.dataset.csDone = '1';
+
+    const wrap = document.createElement('span');
+    wrap.className = 'cs' + (select.classList.contains('modal-select') ? ' cs-block' : '');
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(select);
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'cs-trigger';
+    trigger.innerHTML = '<span class="cs-label"></span><svg class="cs-caret" width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>';
+    wrap.appendChild(trigger);
+
+    const menu = document.createElement('ul');
+    menu.className = 'cs-menu';
+    wrap.appendChild(menu);
+
+    function build(){
+        menu.innerHTML = '';
+        Array.from(select.options).forEach(opt => {
+            const li = document.createElement('li');
+            li.className = 'cs-option';
+            li.textContent = opt.textContent;
+            li.dataset.value = opt.value;
+            li.addEventListener('click', ev => {
+                ev.stopPropagation();
+                const changed = select.value !== opt.value;
+                select.value = opt.value;                 // memicu sinkron label via override di bawah
+                close();
+                if (changed) select.dispatchEvent(new Event('change', { bubbles:true }));
+            });
+            menu.appendChild(li);
+        });
+    }
+    function sync(){
+        const o = select.options[select.selectedIndex];
+        trigger.querySelector('.cs-label').textContent = o ? o.textContent : '';
+        menu.querySelectorAll('.cs-option').forEach(li => li.classList.toggle('active', li.dataset.value === select.value));
+    }
+    function place(){
+        const r = trigger.getBoundingClientRect();
+        menu.style.left = r.left + 'px';
+        menu.style.top  = (r.bottom + 5) + 'px';
+        menu.style.minWidth = r.width + 'px';
+    }
+    function open(){ csCloseAll(); build(); sync(); place(); wrap.classList.add('open'); }
+    function close(){ wrap.classList.remove('open'); }
+    wrap._csClose = close;
+
+    trigger.addEventListener('click', ev => { ev.stopPropagation(); wrap.classList.contains('open') ? close() : open(); });
+
+    // Sinkronkan label otomatis setiap value berubah (termasuk yang diset programatik: reset filter, revert, buka modal)
+    const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    Object.defineProperty(select, 'value', {
+        configurable:true,
+        get(){ return desc.get.call(select); },
+        set(v){ desc.set.call(select, v); sync(); },
+    });
+    select.addEventListener('change', sync);
+    sync();
+}
+
 document.addEventListener('DOMContentLoaded',()=>{
     fetchData();
     fetchPrioritas();
     fetchTren();
     fetchValidasiStatEkspor();
+    fetchBantuanData();
+    ['f-status','f-jenis','modal-jenis-koreksi','bd-status-sel'].forEach(id => csEnhance(document.getElementById(id)));
     setInterval(fetchData,120000);
     setInterval(fetchPrioritas, 300000);
     setInterval(fetchTren, 600000);
+    setInterval(fetchBantuanData, 120000);
 });
+
+/* ── Lightbox fullscreen ── */
+function bukaLightbox(src) {
+    if (!src) return;
+    const lb = document.getElementById('img-lightbox');
+    document.getElementById('lightbox-img').src = src;
+    lb.style.display = 'flex';
+    document.addEventListener('keydown', _lbEscAdmin);
+}
+function tutupLightbox() {
+    document.getElementById('img-lightbox').style.display = 'none';
+    document.getElementById('lightbox-img').src = '';
+    document.removeEventListener('keydown', _lbEscAdmin);
+}
+function _lbEscAdmin(e) { if (e.key === 'Escape') tutupLightbox(); }
 </script>
+
+<!-- ══ IMAGE FULLSCREEN LIGHTBOX ══ -->
+<div id="img-lightbox" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.93);backdrop-filter:blur(10px);align-items:center;justify-content:center;" onclick="tutupLightbox()">
+    <button onclick="tutupLightbox();event.stopPropagation();" title="Tutup (Esc)" style="position:absolute;top:16px;right:16px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.15);cursor:pointer;display:flex;align-items:center;justify-content:center;color:white;transition:background .2s;" onmouseover="this.style.background='rgba(255,255,255,0.22)'" onmouseout="this.style.background='rgba(255,255,255,0.12)'">
+        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+    <img id="lightbox-img" src="" alt="Foto fullscreen" style="max-width:95vw;max-height:92vh;object-fit:contain;border-radius:10px;box-shadow:0 32px 80px rgba(0,0,0,.9);" onclick="event.stopPropagation()">
+    <p style="position:absolute;bottom:16px;left:0;right:0;text-align:center;color:rgba(255,255,255,0.35);font-size:11px;">Klik di luar gambar atau tekan Esc untuk menutup</p>
+</div>
 {% endblock %}

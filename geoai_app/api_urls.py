@@ -62,6 +62,9 @@ urlpatterns = [
     # POST /api/deteksi-realtime/ → bounding box dari frame kamera (tidak simpan DB)
     path('deteksi-realtime/', views.deteksi_realtime, name='deteksi-realtime'),
 
+    # POST /api/deteksi-layar/ → dual detection (kerusakan + kendaraan) untuk screen share
+    path('deteksi-layar/', views.deteksi_layar, name='deteksi-layar'),
+
     # GET /api/laporan/cek-status/?kode=GVM-... → cek status publik
     path('laporan/cek-status/', views.cek_status_laporan, name='cek-status'),
 
@@ -85,4 +88,13 @@ urlpatterns = [
 
     # GET /api/admin/export-dataset/ → unduh ZIP dataset YOLOv8 dari validasi admin
     path('admin/export-dataset/', views.admin_export_dataset, name='admin-export-dataset'),
+
+    # POST /api/bantuan/ → kirim laporan masalah dari publik
+    path('bantuan/', views.submit_bantuan, name='submit-bantuan'),
+
+    # GET /api/bantuan/list/ → daftar semua laporan masalah (admin)
+    path('bantuan/list/', views.bantuan_list, name='bantuan-list'),
+
+    # PATCH /api/bantuan/<id>/update/ → ubah status laporan masalah (admin)
+    path('bantuan/<int:masalah_id>/update/', views.bantuan_update_status, name='bantuan-update-status'),
 ]
